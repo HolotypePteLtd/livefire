@@ -5,12 +5,12 @@ import assert from "node:assert/strict";
 import {
   assetServiceDid as primaryDid,
   fileCid,
-} from "../../game_gateway/manifest.mjs";
+} from "../../game_gateway/build/release_rules.mjs";
 import {
   assetNode as primaryNode,
   assetPds as primaryPds,
 } from "../../site/lib/asset-identity.mjs";
-import { assetUpload } from "../../site/lib/game-assets.mjs";
+import assetUpload from "../../game_gateway/build/assets.mjs";
 import gateway from "../../game_gateway/worker.mjs";
 export async function assetFixture(
   owner,

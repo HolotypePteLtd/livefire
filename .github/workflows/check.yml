@@ -8,7 +8,38 @@ permissions:
   contents: read
 
 jobs:
+  agent:
+    name: Build agent publisher (${{ matrix.target }})
+    runs-on: ${{ matrix.host }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { host: macos-15, target: darwin-arm64 }
+          - { host: macos-15-intel, target: darwin-amd64 }
+          - { host: windows-11-arm, target: windows-arm64 }
+          - { host: windows-2025, target: windows-amd64 }
+    defaults:
+      run:
+        working-directory: apps/cli
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: 3.12.1
+          architecture: ${{ endsWith(matrix.target, 'arm64') && 'arm64' || 'x64' }}
+      - run: dart pub get
+      - run: dart run tool/bundle_agent.dart --target ${{ matrix.target }} --output build/agent
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agent-${{ matrix.target }}
+          path: apps/cli/build/agent/*.zip
+          if-no-files-found: error
+
   build:
+    needs: agent
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,17 +52,20 @@ jobs:
           cache-dependency-path: |
             apps/site/package-lock.json
             apps/publisher/package-lock.json
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: apps/site/agents/publish/go.mod
-          cache-dependency-path: apps/site/agents/publish/go.sum
       - uses: dart-lang/setup-dart@v1
         with:
           sdk: 3.12.1
       - run: dart tool/check_dependencies.dart
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: agent-*
+          path: apps/site/agent-downloads
+          merge-multiple: true
+      - run: dart pub get && dart analyze && dart test
+        working-directory: apps/cli
       - run: npm ci && npm run build:pages
         working-directory: apps/site
-      - run: node --test apps/game_gateway/*.test.mjs apps/site/lib/*.test.mjs
+      - run: node --test apps/game_gateway/*.test.mjs apps/site/lib/*.test.mjs apps/site/scripts/check-agent-handoff.mjs
 
   container:
     name: Build ${{ matrix.service }} image

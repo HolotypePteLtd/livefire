@@ -72,3 +72,18 @@ livefire admin backup status --context studio
 Configure the executor with a distinct `WORKER_OPERATOR_TOKEN` of at least 32 characters and set the matching environment variable for this CLI context. The private executor serves read-only health and job metadata. The token cannot run workers, manage credentials, read job payloads, or perform mutations. Use a trusted connection to the private executor.
 
 `health` checks the gateway and configured node, PDS and executor. `game inspect` reads the active release, or the exact release from a retained play URL. `jobs list` returns up to 100 recent jobs and accepts an exact `--scope` filter. `backup status` runs a read-only SQLite integrity check on configured SQLite snapshots and reports whether the configured PDS backup file exists. Set an optional `lastVerifiedRestore` value per backup after an independent restore drill. See the [worker runtime guide](../worker_runtime/README.md) for making snapshots and restoring them.
+
+## Publish a player-authored record
+
+Run `livefire agent publish record.json --client URL --check` with the
+release-specific URL from the game. When the player is ready, run it without
+`--check` and show them the browser approval link. The command uses a separate
+temporary OAuth session for the release. Use `--handle` for a specific account.
+The CLI returns the record URI and CID after writing to the player's PDS.
+
+`dart run tool/bundle_agent.dart --target darwin-arm64 --output PATH` builds a
+standalone download for Apple Silicon on a matching host. Use the corresponding
+target on Intel Mac or Windows. The site build can cross-compile the Linux
+downloads and reads prebuilt ZIPs from `apps/site/agent-downloads/` for other
+hosts. Build those archives with the same public `GAME_ORIGIN` and
+`PUBLISHER_ORIGIN` as the site.

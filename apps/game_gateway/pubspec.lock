@@ -66,7 +66,7 @@ packages:
     source: hosted
     version: "3.1.2"
   crypto:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: crypto
       sha256: e3626ae6270383c9e3a549f34c9e4cd26c09ae6a9adaab2bf4737a00340efdc4
@@ -128,6 +128,13 @@ packages:
       relative: true
     source: path
     version: "0.1.0"
+  livefire_hosting:
+    dependency: "direct main"
+    description:
+      path: "../../packages/livefire_hosting"
+      relative: true
+    source: path
+    version: "0.0.0"
   livefire_publishing:
     dependency: "direct main"
     description:

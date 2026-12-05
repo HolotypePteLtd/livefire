@@ -14,10 +14,10 @@ import {
   grantCollection,
   manifestKey,
   sha256Hex,
-} from "./manifest.mjs";
+} from "./build/release_rules.mjs";
 import { createHost } from "./selfhost.mjs";
-import { ReleaseArchive } from "./archive.mjs";
-import { publicAddress } from "./public-fetch.mjs";
+import { ReleaseArchive } from "./build/gateway_runtime.mjs";
+import { publicAddress } from "./build/public_fetch.mjs";
 
 test("custom operator serves a split release, persistent rooms and a retained launch with its publisher offline", async (t) => {
   const creator = "did:web:creator.example.com",

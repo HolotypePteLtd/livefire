@@ -24,7 +24,7 @@ const scope = require("../web/oauth-client.json").scope;
       assetServiceDid: defaultDid,
       grantCollection,
       gatewayOrigin: defaultGateway,
-    } = await import("../../game_gateway/manifest.mjs");
+    } = await import("../../game_gateway/build/release_rules.mjs");
     const assetServiceDid = operator ? "did:plc:" + "a".repeat(24) : defaultDid;
     const gatewayOrigin = operator
       ? "https://games.operator.example"

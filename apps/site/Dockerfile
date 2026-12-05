@@ -6,7 +6,10 @@
 # `npm run build`. (The root .dockerignore excludes docs/, so this Dockerfile
 # uses its own companion ignore file, apps/site/Dockerfile.dockerignore.)
 
-FROM node:24-alpine AS build
+FROM dart:stable AS dart
+FROM node:24-bookworm-slim AS build
+COPY --from=dart /usr/lib/dart /usr/lib/dart
+ENV PATH=/usr/lib/dart/bin:$PATH
 WORKDIR /src/apps/site
 
 # Dependencies first for layer caching (lockfile is committed).
@@ -17,7 +20,10 @@ RUN npm ci
 # consumes (markdown imports + the build-time spec cross-check).
 COPY apps/site/ ./
 COPY docs/ /src/docs/
-COPY packages/livefire/lib/src/ /src/packages/livefire/lib/src/
+COPY tool/compile_js.dart /src/tool/
+COPY packages/livefire/ /src/packages/livefire/
+COPY packages/livefire_hosting/ /src/packages/livefire_hosting/
+COPY packages/livefire_publishing/ /src/packages/livefire_publishing/
 COPY packages/livefire_server/lib/src/relay_authority.dart /src/packages/livefire_server/lib/src/
 COPY packages/livefire_server/lib/src/movement_authority.dart /src/packages/livefire_server/lib/src/
 

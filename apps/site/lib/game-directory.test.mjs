@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { renderDirectory } from "./game-directory.mjs";
+import renderDirectory from "../build/directory.mjs";
 
 test("directory uses the requested tag and cursor and links to the next page", async () => {
   const render = await renderDirectory(

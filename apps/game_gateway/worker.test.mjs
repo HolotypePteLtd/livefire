@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import gateway from "./worker.mjs";
-import { collection, catalog, gameURL, manifestKey } from "./manifest.mjs";
+import { collection, catalog, gameURL, manifestKey } from "./build/release_rules.mjs";
 const env = {
   GATEWAY: "https://games.example",
   PDS_ORIGIN: "https://pds.example.com",
@@ -148,7 +148,7 @@ for (const did of [
 }
 
 test("DID discovery refuses redirected identities", async (t) => {
-  const { publisherPds } = await import("./identity.mjs");
+  const { publisherPds } = (await import("./build/identity.mjs")).default;
   const read = t.mock.method(globalThis, "fetch", async (url, init) => {
     assert.equal(init.redirect, "manual");
     return Response.redirect("https://elsewhere.example.com", 302);

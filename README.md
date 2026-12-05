@@ -168,6 +168,7 @@ Runnable apps live in `apps/`. Reusable Dart libraries live in `packages/`.
 | Package / Directory | Role |
 | :--- | :--- |
 | [`packages/livefire`](packages/livefire) | **Player SDK** — core room engine (`RoomHub`, `RoomAuthority`, codecs, in-memory & BroadcastChannel transports), the resumable `RoomClient` with native & web WebSocket adapters, the `Livefire` facade (typed invites, guest identity with keystore adapters). Pure Dart, web JS + Wasm clean; desktop OAuth behind `package:livefire/atproto.dart`. |
+| [`packages/livefire_hosting`](packages/livefire_hosting) | Shared Dart HTTP, database and asset-upload code for the gateway and publishing site. |
 | [`packages/livefire_publishing`](packages/livefire_publishing) | **Publishing SDK** with catalog records, directory reads, release validation, uploads, and promotion on Dart VM, web JS, and web Wasm. |
 | [`packages/livefire_server`](packages/livefire_server) | **Embedder SDK** — dedicated server (`RoomServer`), multi-room `RoomSupervisor`, `RoomsListener`, `/v1` HTTP API, `/panel`, `/ident`, AT Protocol provider, `RelayAuthority`, `MovementTemplateAuthority`, SQLite & Supabase stores, guest credential custody (encryption at rest + rotation), identity linking, the games hub (firehose consumer, directory index, `/hub/`). `MatchEventPublisher` behind `package:livefire_server/match_events.dart`. |
 | [`apps/livefire_node`](apps/livefire_node) | **Livefire Node** with room management, identity, and WebSockets. |

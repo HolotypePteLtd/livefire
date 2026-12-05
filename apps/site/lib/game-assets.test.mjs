@@ -11,7 +11,7 @@ import {
   fileCid,
   grantCollection,
   sha256Hex,
-} from "../../game_gateway/manifest.mjs";
+} from "../../game_gateway/build/release_rules.mjs";
 test("a scoped publisher grant stores pinned assets once, checks bytes, limits storage and expires", async (t) => {
   const old = globalThis.fetch;
   t.after(() => {

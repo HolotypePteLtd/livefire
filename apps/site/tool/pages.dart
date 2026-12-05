@@ -1,5 +1,13 @@
 import 'dart:js_interop';
 
+import 'package:livefire_hosting/livefire_hosting.dart';
+import 'package:web/web.dart' as web;
+
+import '../lib/src/agent_handoff.dart' as handoff;
+import '../lib/src/directory_cards.dart';
+import '../lib/src/federated_directory.dart' as directory;
+import '../lib/src/publisher_auth.dart';
+
 @JS('__livefireModule')
 external set _module(JSObject value);
 
@@ -52,41 +60,16 @@ extension type _Env(JSObject _) implements JSObject {
   external JSAny? get PUBLISHERS;
 }
 
-extension type _Services(JSObject _) implements JSObject {
-  external JSPromise<_Response> directoryPage(
-    JSAny? db,
-    JSObject params,
-    _Env env,
-  );
-  external JSPromise<_Response> gameDetail(
-    JSAny? db,
-    String did,
-    String key,
-    _Env env,
-  );
-  external JSPromise<_Response> syncGame(
-    JSAny? db,
-    String did,
-    String key,
-    _Env env,
-  );
-  external JSPromise<JSString> renderDirectory(_Url url, JSFunction read);
-  external _Response rewriteDirectory(_Response page, String html);
-  external JSPromise<_Response> handleAuth(
-    _Request request,
-    _Env env,
-    String? action,
-  );
-  external JSPromise<_Response> handleHandoff(
-    _Request request,
-    String? action,
-    JSAny? db,
-  );
-  external JSPromise<_Response> assetUpload(
-    _Request request,
-    _Env env,
-    JSArray<JSString> path,
-  );
+@JS('HTMLRewriter')
+extension type _HtmlRewriter._(JSObject _) implements JSObject {
+  external factory _HtmlRewriter();
+  external _HtmlRewriter on(String selector, JSObject handler);
+  external _Response transform(_Response response);
+}
+
+extension type _Element(JSObject _) implements JSObject {
+  external void setAttribute(String name, String value);
+  external _Element setInnerContent(String content, JSObject options);
 }
 
 JSObject _options(int status, [Map<String, String>? headers]) =>
@@ -94,10 +77,20 @@ JSObject _options(int status, [Map<String, String>? headers]) =>
 
 @JSExport()
 class _Pages {
-  _Pages(this._services);
-  final _Services _services;
+  _Pages(this._upload);
+  final JSFunction _upload;
 
-  JSPromise<_Response> notFound(_Context ctx) => (() async {
+  JSPromise<_Response> missing(_Context ctx) {
+    // Pages dispatches the catch-all ahead of the root file route.
+    // Fall through to the static asset for the root request.
+    if (Uri.parse(ctx.request.url).path == '/') {
+      if (ctx.request.method == 'GET') return _index(ctx);
+      if (ctx.request.method == 'HEAD') return ctx.next();
+    }
+    return _notFound(ctx);
+  }
+
+  JSPromise<_Response> _notFound(_Context ctx) => (() async {
     final target = Uri.parse(ctx.request.url).resolve('/404.html');
     final page = await ctx.env.ASSETS.fetch(target.toString()).toDart;
     return _Response(
@@ -109,40 +102,90 @@ class _Pages {
     );
   })().toJS;
 
-  JSPromise<_Response> index(_Context ctx) => (() async {
+  JSPromise<_Response> _index(_Context ctx) => hostPromise(() async {
     final pendingPage = ctx.next().toDart;
-    final pendingDirectory = _services
-        .renderDirectory(
-          _Url(ctx.request.url),
-          ((_Url url) => _services.directoryPage(
-            ctx.env.PUBLISHERS,
-            url.searchParams,
-            ctx.env,
-          )).toJS,
-        )
-        .toDart;
-    final (page, directory) = await (pendingPage, pendingDirectory).wait;
+    final pendingDirectory = renderDirectory(
+      Uri.parse(ctx.request.url),
+      (url, _) => directory.directoryPage(
+        ctx.env.PUBLISHERS as HostDatabase,
+        web.URL(url.toString()).searchParams,
+        ctx.env as HostEnv,
+      ),
+    );
+    final (page, content) = await (pendingPage, pendingDirectory).wait;
     if (!page.ok) return page;
-    final response = _services.rewriteDirectory(page, directory.toDart);
+    final response = _HtmlRewriter()
+        .on(
+          '[data-directory]',
+          {
+                'element': ((_Element element) {
+                  element.setAttribute('data-rendered', 'true');
+                  element.setInnerContent(
+                    content,
+                    {'html': true}.jsify() as JSObject,
+                  );
+                }).toJS,
+              }.jsify()
+              as JSObject,
+        )
+        .transform(page);
     response.headers.set('Cache-Control', 'no-store');
     response.headers.delete('ETag');
     return response;
-  })().toJS;
+  });
 
-  JSPromise<_Response> publisherAuth(_Context ctx) =>
-      _services.handleAuth(ctx.request, ctx.env, ctx.params.action);
-
-  JSPromise<_Response> agentAuth(_Context ctx) => _services.handleHandoff(
-    ctx.request,
+  JSPromise<web.Response> publisherAuth(_Context ctx) => handleAuth(
+    ctx.request as web.Request,
+    ctx.env as HostEnv,
     ctx.params.action,
-    ctx.env.PUBLISHERS,
   );
 
-  JSPromise<_Response> assets(_Context ctx) => _services.assetUpload(
-    ctx.request,
-    ctx.env,
-    ctx.params.path ?? <JSString>[].toJS,
+  JSPromise<web.Response> handleAuth(
+    web.Request request,
+    HostEnv env,
+    String? action,
+  ) => hostPromise(() => PublisherAuth(env).handle(request, action));
+
+  JSPromise<web.Response> agentAuth(_Context ctx) => handleHandoff(
+    ctx.request as web.Request,
+    ctx.params.action,
+    ctx.env.PUBLISHERS as HostDatabase,
   );
+
+  JSPromise<web.Response> handleHandoff(
+    web.Request request,
+    String? action,
+    HostDatabase db,
+  ) => handoff.handleHandoff(request, action, db).toJS;
+
+  JSPromise<_Response> assets(_Context ctx) =>
+      _upload.callAsFunction(
+            null,
+            ctx.request,
+            ctx.env,
+            ctx.params.path ?? <JSString>[].toJS,
+          )
+          as JSPromise<_Response>;
+
+  JSPromise<web.Response> directoryPage(
+    HostDatabase db,
+    web.URLSearchParams params, [
+    HostEnv? env,
+  ]) => directory.directoryPage(db, params, env ?? HostEnv(JSObject())).toJS;
+
+  JSPromise<web.Response> syncGame(
+    HostDatabase db,
+    String did,
+    String key, [
+    HostEnv? env,
+  ]) => directory.syncGame(db, did, key, env ?? HostEnv(JSObject())).toJS;
+
+  JSPromise<web.Response> gameDetail(
+    HostDatabase db,
+    String did,
+    String key, [
+    HostEnv? env,
+  ]) => directory.gameDetail(db, did, key, env ?? HostEnv(JSObject())).toJS;
 
   JSPromise<_Response> games(_Context ctx) => (() async {
     final request = ctx.request,
@@ -162,20 +205,33 @@ class _Pages {
     try {
       if (request.method == 'GET') {
         if (path.isEmpty) {
-          return await _services
-              .directoryPage(db, url.searchParams, ctx.env)
-              .toDart;
+          return await directoryPage(
+                db as HostDatabase,
+                url.searchParams as web.URLSearchParams,
+                ctx.env as HostEnv,
+              ).toDart
+              as _Response;
         }
         if (path.length == 2) {
-          return await _services
-              .gameDetail(db, path[0], path[1], ctx.env)
-              .toDart;
+          return await gameDetail(
+                db as HostDatabase,
+                path[0],
+                path[1],
+                ctx.env as HostEnv,
+              ).toDart
+              as _Response;
         }
       }
       if (path.length == 2 &&
           request.method == 'POST' &&
           request.headers.get('Origin') == url.origin) {
-        return await _services.syncGame(db, path[0], path[1], ctx.env).toDart;
+        return await syncGame(
+              db as HostDatabase,
+              path[0],
+              path[1],
+              ctx.env as HostEnv,
+            ).toDart
+            as _Response;
       }
       return _Response(null, _options(405));
     } catch (_) {
@@ -192,7 +248,7 @@ class _Pages {
 }
 
 void main() {
-  _module = ((_Services services) => createJSInteropWrapper(
-    _Pages(services),
+  _module = ((JSFunction upload) => createJSInteropWrapper(
+    _Pages(upload),
   )).toJS;
 }

@@ -4,30 +4,10 @@ import 'dart:js_interop';
 import 'package:livefire_publishing/livefire_publishing.dart';
 import 'package:web/web.dart' as web;
 
+import 'browser_oauth.dart';
 import 'browser_ui.dart';
 import 'browser_transport.dart';
 import 'dart:async';
-
-@JS('livefirePublisherOAuth')
-external _OAuth? get _oauth;
-
-extension type _OAuth(JSObject _) implements JSObject {
-  external JSPromise<JSAny?> connect(String handle, bool idea);
-  external JSPromise<_OAuthSession?> resume();
-}
-
-extension type _OAuthSession(JSObject _) implements JSObject {
-  external JSPromise<web.Response> fetch(String path, web.RequestInit init);
-  external JSPromise<JSAny?> signOut();
-  external _OAuthIdentity get who;
-  external bool get idea;
-}
-
-extension type _OAuthIdentity(JSObject _) implements JSObject {
-  external String get did;
-  external String get handle;
-  external String get pdsUrl;
-}
 
 class PublisherIdentity {
   const PublisherIdentity(
@@ -54,7 +34,7 @@ class PublisherAccounts {
   final void Function(PublisherAccounts account) onSignedIn;
   PublisherIdentity? _current;
   Future<void> Function()? _signOut;
-  Future<_OAuth>? _oauthLoad;
+  final _oauth = BrowserOAuth();
   var _managed = false, _linking = false, _leaving = false;
 
   PublisherIdentity get current => _current!;
@@ -96,30 +76,6 @@ class PublisherAccounts {
     return result;
   }
 
-  Future<_OAuth> _loadOAuth() => _oauthLoad ??= _load();
-  Future<_OAuth> _load() async {
-    final loaded = _oauth;
-    if (loaded != null) return loaded;
-    final script = web.HTMLScriptElement()
-      ..type = 'module'
-      ..src = Uri.base.resolve('oauth.mjs').toString();
-    final finished = script.onLoad.first;
-    final failed = script.onError.first.then<_OAuth>((_) {
-      throw const PublishingException('Publisher sign-in is unavailable.');
-    });
-    web.document.head!.appendChild(script);
-    return Future.any([
-      failed,
-      finished.then(
-        (_) =>
-            _oauth ??
-            (throw const PublishingException(
-              'Publisher sign-in is unavailable.',
-            )),
-      ),
-    ]);
-  }
-
   void _status(Object error) {
     el(
       _current != null && el('accountGate').isHidden
@@ -151,7 +107,7 @@ class PublisherAccounts {
         button.disabled = true;
         try {
           _status('Opening your account provider…');
-          await (await _loadOAuth()).connect(el(field).value, _idea).toDart;
+          await _oauth.connect(el(field).value, _idea);
         } catch (error) {
           _status(error);
           button.disabled = false;
@@ -371,31 +327,22 @@ class PublisherAccounts {
     final callback =
         params.containsKey('state') &&
         (params.containsKey('code') || params.containsKey('error'));
-    _OAuthSession? external;
+    RestoredPublisher? external;
     try {
-      external = await (await _loadOAuth()).resume().toDart;
+      external = await _oauth.resume();
     } catch (error) {
       _status(error);
       if (callback) return;
     }
     if (external != null &&
-        (!_managed ||
-            callback ||
-            options['preferredDid'] == external.who.did)) {
-      final who = external.who;
+        (!_managed || callback || options['preferredDid'] == external.did)) {
+      final who = external;
       if (_managed && callback) await _api('preference', {'did': who.did});
       _activate(
-        PublisherIdentity(
-          who.did,
-          who.handle,
-          Uri.parse(who.pdsUrl),
-          external: true,
-        ),
-        (path, init) => external!.fetch(path, init).toDart,
-        idea: external.idea,
-        signOut: () async {
-          await external!.signOut().toDart;
-        },
+        PublisherIdentity(who.did, who.handle, who.pds, external: true),
+        who.fetch,
+        idea: who.idea,
+        signOut: who.signOut,
       );
     } else if (_managed) {
       el('providerButtons').isHidden = true;

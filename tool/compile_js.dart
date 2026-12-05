@@ -17,8 +17,10 @@ Future<void> dartCommand(Directory cwd, List<String> args) async {
 Future<void> compileJsModule(
   Directory root,
   String input,
-  String filename,
-) async {
+  String filename, {
+  String imports = '',
+  String exports = 'export default runtime.__livefireModule;',
+}) async {
   final output = Directory('${root.path}/build');
   await output.create(recursive: true);
   final workspace = await output.createTemp('dart-module-');
@@ -37,11 +39,22 @@ Future<void> compileJsModule(
     final module = File('${workspace.path}/$filename');
     // Dart sees a module-local global object, including the registered API.
     await module.writeAsString('''
-const runtime = Object.create(globalThis);
+$imports
+const runtime = new Proxy(Object.create(null), {
+  get(local, name) {
+    if (Object.hasOwn(local, name)) return local[name];
+    return Reflect.get(globalThis, name, globalThis);
+  },
+});
+Object.defineProperties(runtime, {
+  fetch: { value: (...args) => globalThis.fetch(...args) },
+  // The Dart server compiler uses this hook to schedule Future continuations.
+  scheduleImmediate: { value: (fn) => globalThis.queueMicrotask(fn) },
+});
 (function (globalThis, self) {
 ${await script.readAsString()}
 })(runtime, runtime);
-export default runtime.__livefireModule;
+$exports
 ''');
     await module.rename('${output.path}/$filename');
   } finally {

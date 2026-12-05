@@ -65,6 +65,9 @@ bool validDid(Object? did) =>
     did is String &&
     (_plc.hasMatch(did) ||
         (_web.hasMatch(did) && did.length <= 261 && !_internal.hasMatch(did)));
+bool validNsid(Object? value) =>
+    value is String && value.length <= 317 && _nsid.hasMatch(value);
+
 bool validRecordCid(Object? cid) => cid is String && _recordCid.hasMatch(cid);
 bool validBlobCid(Object? cid) => cid is String && _blobCid.hasMatch(cid);
 bool validOperationName(String name) =>

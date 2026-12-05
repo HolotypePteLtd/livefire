@@ -4,13 +4,15 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "npm run gen && node scripts/prepare-public.mjs && astro dev",
-    "check": "astro check",
+    "dev": "dart tool/build_directory.dart && npm run gen && node scripts/prepare-public.mjs && astro dev --config build/astro.config.mjs",
+    "check": "dart tool/build_directory.dart && astro check --config build/astro.config.mjs",
     "gen": "node scripts/gen-agent-files.mjs",
     "spec:check": "node scripts/check-spec.mjs",
-    "build": "node scripts/gen-agent-files.mjs && node scripts/check-spec.mjs && node scripts/prepare-public.mjs && astro build && node scripts/check-pages-output.mjs",
-    "preview": "astro preview",
-    "build:pages": "dart ../game_gateway/tool/build.dart && dart tool/build.dart && npm run build && python3 ../publisher/tool/build.py --output dist/publish && python3 scripts/build-agent.py && node scripts/check-pages-output.mjs && node scripts/build-pages-routes.mjs",
+    "build": "dart tool/build_directory.dart && npm run build:static",
+    "build:static": "node scripts/gen-agent-files.mjs && node scripts/check-spec.mjs && node scripts/prepare-public.mjs && astro build --config build/astro.config.mjs && node scripts/check-pages-output.mjs",
+    "preview": "dart tool/build_directory.dart && astro preview --config build/astro.config.mjs",
+    "build:pages": "dart ../game_gateway/tool/build.dart && dart tool/build.dart && npm run build:static && python3 ../publisher/tool/build.py --output dist/publish && npm run build:agent && node scripts/check-pages-output.mjs && node scripts/build-pages-routes.mjs",
+    "build:agent": "cd ../cli && dart pub get && dart run tool/bundle_agent.dart",
     "deploy:cloudflare": "npm run build:pages && wrangler pages deploy --commit-dirty=true"
   },
   "devDependencies": {

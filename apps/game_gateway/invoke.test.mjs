@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { workerRoute } from "./invoke.mjs";
-import { workerDescriptor, manifestKey, collection } from "./manifest.mjs";
+import runtime from "./build/gateway_runtime.mjs";
+const { workerRoute } = runtime;
+import { workerDescriptor, manifestKey, collection } from "./build/release_rules.mjs";
 
 const issuer = "did:web:studio.example.com",
   alice = "did:web:alice.example.com",

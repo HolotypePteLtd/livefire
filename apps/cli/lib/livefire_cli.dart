@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:livefire/atproto.dart' show OAuthLoopback;
 
 import 'src/admin.dart';
+import 'src/agent_publish.dart';
 import 'src/auth.dart';
 import 'src/context.dart';
 import 'package:livefire_publishing/livefire_publishing.dart';
@@ -27,6 +28,9 @@ Developer
   status <game>                    Read the current listing and last CLI preview
   unpublish <game> --expect-cid CID --yes
 
+Agent
+  agent publish <record> --client URL [--check] [--handle HANDLE]
+
 Operator (requires an explicit --context)
   admin health
   admin game inspect <play-url>
@@ -42,6 +46,7 @@ Options
 
 const _dev = <String, (int, List<String>)>{
   'login': (1, ['no-browser']),
+  'agent publish': (1, ['check', 'client', 'handle']),
   'logout': (0, []),
   'whoami': (0, []),
   'check': (1, ['rules-validator']),
@@ -260,12 +265,14 @@ Future<Json> _developer(
 /// Runs a Livefire command and returns its process exit code.
 Future<int> run(List<String> arguments) async {
   final parser = ArgParser();
-  for (final flag in ['json', 'no-browser', 'yes', 'help']) {
+  for (final flag in ['json', 'no-browser', 'yes', 'help', 'check']) {
     parser.addFlag(flag, negatable: false, abbr: flag == 'help' ? 'h' : null);
   }
   for (final option in [
     'context',
     'config',
+    'client',
+    'handle',
     'game',
     'name',
     'tagline',
@@ -311,7 +318,10 @@ Future<int> run(List<String> arguments) async {
         verb == 'check' &&
         !opts.wasParsed('context') &&
         !opts.wasParsed('config');
-    final context = localCheck
+    final agent = verb == 'agent publish';
+    final useAgentDefaults =
+        agent && !opts.wasParsed('context') && !opts.wasParsed('config');
+    final context = localCheck || useAgentDefaults
         ? null
         : await Context.load(
             opts.option('context'),
@@ -324,6 +334,24 @@ Future<int> run(List<String> arguments) async {
       final build = selection.build;
       final profile = await _rules(build, opts);
       result = {...build.report(), if (profile != null) 'rules': profile};
+    } else if (agent) {
+      result = await publishAgentRecord(
+        args.single,
+        client: client,
+        gateway: context?.gateway ?? Uri.parse(agentGatewayOrigin),
+        publisher: context?.publisher ?? Uri.parse(agentPublisherOrigin),
+        check: opts.flag('check'),
+        clientUrl: opts.option('client') == null
+            ? null
+            : Uri.parse(opts.option('client')!),
+        handle: opts.option('handle'),
+        show: (url) {
+          stderr.writeln(
+            'Open this link in your browser to approve the record.',
+          );
+          stderr.writeln(url);
+        },
+      );
     } else if (operator) {
       final admin = Admin(context!, client);
       result = switch (verb) {

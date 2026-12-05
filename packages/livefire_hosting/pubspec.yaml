@@ -1,0 +1,9 @@
+name: livefire_hosting
+description: HTTP and database bindings shared by Livefire hosting services.
+publish_to: none
+environment:
+  sdk: ^3.12.0
+dependencies:
+  livefire_publishing:
+    path: ../livefire_publishing
+  web: ^1.1.1

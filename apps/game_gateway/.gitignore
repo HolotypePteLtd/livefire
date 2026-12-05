@@ -1,2 +1,5 @@
 .wrangler/
 /public/
+
+/worker.mjs
+/selfhost.mjs

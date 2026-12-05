@@ -5,6 +5,9 @@ publish_to: none
 environment:
   sdk: ^3.12.0
 dependencies:
+  crypto: ^3.0.6
+  livefire_hosting:
+    path: ../../packages/livefire_hosting
   livefire:
     path: ../../packages/livefire
   web: ^1.1.1

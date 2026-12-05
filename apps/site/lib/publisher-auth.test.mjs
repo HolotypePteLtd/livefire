@@ -2,8 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
-import { handleAuth } from "./publisher-auth.mjs";
-import { directoryPage, gameDetail, syncGame } from "./federated-directory.mjs";
+import { directoryPage, gameDetail, syncGame, handleAuth } from "../build/pages.mjs";
 const origin = "https://livefire.pages.dev",
   did = "did:web:studio.example.com",
   pds = "https://repo.example.com";

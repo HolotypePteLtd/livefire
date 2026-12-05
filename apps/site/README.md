@@ -30,7 +30,7 @@ npm ci
 npm run build
 ```
 
-`npm run build` runs three steps:
+`npm run build` compiles the Dart directory renderer and then builds the static site:
 
 1. `scripts/gen-agent-files.mjs` — generates `public/llms.txt` and
    `public/llms-full.txt` **from the same sources the site renders** (the
@@ -133,6 +133,6 @@ moves.
 
 - Docs pages: `src/content/docs/docs/*.md(x)` (the nested `docs/` directory
   is what puts them under `/docs/…`).
-- Player directory: `src/pages/index.astro`, `tool/pages.dart`, and `lib/game-directory.mjs`. Developer home: `src/pages/developers/index.astro`.
+- Player directory: `src/pages/index.astro`, `tool/pages.dart`, and `lib/src/directory_cards.dart`. Developer home: `src/pages/developers/index.astro`.
 - Agent specs: `public/spec/*` (committed; validated at build time).
-- Docs config: `astro.config.mjs`.
+- Docs config: `tool/astro_config.dart`.

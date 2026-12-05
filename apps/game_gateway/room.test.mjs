@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { GameRoom } from "./room.mjs";
+import { GameRoom } from "./worker.mjs";
 
 test("a room preserves the winning update and rejects stale or oversized writes", async () => {
   const values = new Map();

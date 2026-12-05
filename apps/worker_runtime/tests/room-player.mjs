@@ -16,7 +16,7 @@ import {
   fileCid,
   gameURL,
   manifestKey,
-} from "../../game_gateway/manifest.mjs";
+} from "../../game_gateway/build/release_rules.mjs";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 const temporary = await mkdtemp(join(tmpdir(), "livefire-room-test-"));

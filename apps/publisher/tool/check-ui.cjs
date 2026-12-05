@@ -6,7 +6,7 @@ assert.equal(base.hostname, "127.0.0.1");
 const did = "did:plc:abcdefghijklmnopqrstuvwx",
   collection = "sg.com.holotype.game.catalog";
 (async () => {
-  const { fileCid } = await import("../../game_gateway/manifest.mjs");
+  const { fileCid } = await import("../../game_gateway/build/release_rules.mjs");
   const browser = await chromium.launch({
     channel: process.env.CHROME_CHANNEL || "chrome",
   });

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { handleHandoff } from "../lib/agent-handoff.mjs";
+import { handleHandoff } from "../build/pages.mjs";
 
 test("only the registering harness can collect its provider response", async () => {
   const sqlite = new DatabaseSync(":memory:");

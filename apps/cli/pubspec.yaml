@@ -7,9 +7,12 @@ environment:
 executables:
   livefire:
 dependencies:
+  archive: ^4.0.7
+  crypto: ^3.0.6
   args: ^2.7.0
   atproto_oauth: ^0.8.3
   http: ^1.6.0
+  multiformats: ^1.4.0
   livefire:
     path: ../../packages/livefire
   path: ^1.9.0

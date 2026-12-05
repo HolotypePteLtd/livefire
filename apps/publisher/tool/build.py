@@ -108,6 +108,7 @@ def main():
                 if args.gateway_origin
                 else []
             ),
+            *(["-DHUB_PDS=" + args.pds_origin.rstrip("/")] if args.pds_origin else []),
             "lib/publisher.dart",
             "-o",
             str(dest / "publisher.dart.js"),
@@ -156,17 +157,18 @@ def main():
     subprocess.run(
         [
             str(PACKAGE / "node_modules/.bin/esbuild"),
-            "oauth/publisher.mjs",
+            "--sourcefile=oauth-vendor.js",
             "--bundle",
             "--format=esm",
             "--minify",
-            "--define:LIVEFIRE_HANDLE_RESOLVER="
-            + json.dumps(
-                (args.pds_origin or "https://pds.example.com").rstrip("/")
-            ),
             "--outfile=" + str(dest / "oauth.mjs"),
         ],
         cwd=PACKAGE,
+        input=(
+            'import { BrowserOAuthClient } from "@atproto/oauth-client-browser";\n'
+            "globalThis.livefireBrowserOAuthClient = BrowserOAuthClient;\n"
+        ),
+        text=True,
         check=True,
     )
     print(dest)

@@ -13,7 +13,7 @@ import {
   fileCid,
   manifestKey,
   gameURL,
-} from "../../game_gateway/manifest.mjs";
+} from "../../game_gateway/build/release_rules.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const pkg = fileURLToPath(new URL("..", import.meta.url));
 const py = spawn(

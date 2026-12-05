@@ -15,10 +15,12 @@ import SitePage from '../components/SitePage.astro';
   </section>
 </SitePage>
 <script>
-  import { renderDirectory } from '../../lib/game-directory.mjs';
   // The static build also works when hosted outside Cloudflare Pages.
   const directory = document.querySelector<HTMLElement>('[data-directory]');
   if (directory && !directory.hasAttribute('data-rendered')) {
-    renderDirectory(new URL(location.href)).then(content => { directory.innerHTML = content; });
+    import('../../build/directory.mjs')
+      .then(({ default: renderDirectory }) => renderDirectory(new URL(location.href)))
+      .then(content => { directory.innerHTML = content; })
+      .catch(() => { directory.textContent = 'The game directory is temporarily unavailable.'; });
   }
 </script>

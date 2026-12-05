@@ -14,3 +14,8 @@ public/worlddemo/
 
 # Pages entry points generated from the Dart route handlers.
 functions/
+
+# Standalone CLI archives built by another target host.
+agent-downloads/
+
+/selfhost.mjs
