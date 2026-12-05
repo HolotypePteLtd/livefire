@@ -32,11 +32,11 @@ npm run build
 
 `npm run build` compiles the Dart directory renderer and then builds the static site:
 
-1. `scripts/gen-agent-files.mjs` — generates `public/llms.txt` and
+1. `dart tool/static.dart gen` — generates `public/llms.txt` and
    `public/llms-full.txt` **from the same sources the site renders** (the
    Starlight pages plus the repository documents they embed), so they cannot
    drift.
-2. `scripts/check-spec.mjs` — cross-checks `public/spec/rooms-protocol.json`
+2. `dart tool/static.dart spec` — cross-checks `public/spec/rooms-protocol.json`
    against the implementation: every hub frame documented in the spec must
    literally appear in `packages/livefire/lib/src/room_hub.dart` (plus
    `snapshot_codec.dart`, which produces the `state`/`baseline`/`snapshot`

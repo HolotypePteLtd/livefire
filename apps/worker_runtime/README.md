@@ -16,7 +16,7 @@ Each provider profile names a fixed HTTPS POST endpoint and the JSON field retur
 
 On the **game gateway**, set `WORKER_EXECUTOR_URL`, the matching `WORKER_EXECUTOR_TOKEN`, `WORKER_IDENTITY_ORIGIN` (the trusted Livefire node with the player OAuth routes), and an independent random `WORKER_SESSION_KEY` of at least 32 characters. Set secrets using the hosting platform's secret controls. Serve both origins over HTTPS. The gateway advertises worker support only when configured. The public publisher checks that advertisement before upload.
 
-To run the integration check, install the pinned Python requirements, use Chrome and make Playwright available to Node. Run `node tests/player.mjs` from this directory. Set `RUNTIME_PYTHON` to the virtual environment's Python. The test starts its own loopback executor and HTTPS provider, uses fixture identities, and closes them after the browser test. Unit checks run with `python -m unittest -v`.
+To run the integration check, install the pinned Python requirements, install Chrome and run `npm ci --prefix tool/integration` from the repository root. Run `dart tool/integration/run.dart worker-player` from the root. Set `RUNTIME_PYTHON` to the virtual environment's Python. The test starts its own loopback executor and HTTPS provider, uses fixture identities, and closes them after the browser test. Unit checks run with `python -m unittest -v`.
 
 The publisher signs into the trusted **Player account** panel on their game's preview or stable play link. **Worker credentials** binds a name to a provider profile and encrypts the supplied API key for this exact game, release and environment. Save an empty key to revoke the binding. Reapprove bindings when publishing a new build and when moving from preview to production. Private API keys belong only in this panel. Uploaded files and manifests are public.
 
@@ -59,8 +59,9 @@ em++ -Oz -DNDEBUG -fno-exceptions -fno-rtti \
   -sSTACK_SIZE=131072 -sEXPORTED_FUNCTIONS=_alloc,_invoke \
   -Wl,--strip-all,--wrap=__wasi_fd_close,--wrap=__wasi_environ_sizes_get,--wrap=__wasi_environ_get \
   -o /tmp/livefire-physics-room.wasm
-dart ../game_gateway/tool/build.dart
-node tests/room-player.mjs /tmp/livefire-physics-room.wasm
+cd ../..
+dart apps/game_gateway/tool/build.dart
+dart tool/integration/run.dart room-player /tmp/livefire-physics-room.wasm
 ```
 
 The integration test uses Chrome, Playwright, the pinned runtime

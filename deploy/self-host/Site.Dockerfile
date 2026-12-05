@@ -1,7 +1,7 @@
 FROM dart:stable AS dart
 
 FROM node:24-bookworm-slim AS build
-RUN apt-get update && apt-get install -y --no-install-recommends python3 ca-certificates git \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=dart /usr/lib/dart /usr/lib/dart
 ENV PATH=/usr/lib/dart/bin:$PATH
@@ -9,7 +9,7 @@ WORKDIR /src/apps/site
 COPY apps/site/package*.json ./
 RUN npm ci
 COPY docs /src/docs
-COPY tool/compile_js.dart tool/build_node_host.dart /src/tool/
+COPY tool/compile_js.dart tool/build_node_host.dart tool/build_files.dart /src/tool/
 COPY packages /src/packages
 COPY apps/site ./
 COPY apps/publisher /src/apps/publisher

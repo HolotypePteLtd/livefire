@@ -3,7 +3,7 @@
 /// A developer authorizes their own repository or unlocks a hosted account.
 /// HubPublisher writes to that repository through the active credential.
 ///
-/// Served as a static page (`tool/build.py`). A loopback preview can use
+/// Served as a static page (`tool/build.dart`). A loopback preview can use
 /// `?node=` to select a local fixture; hosted builds use the configured node.
 /// Every function returns its result as a JSON string (the page's JS and
 /// the gauntlet `JSON.parse` it).

@@ -3,7 +3,7 @@
 This Compose example runs the publishing site, game gateway, Livefire Node,
 personal data server (PDS), and worker runtime. It uses SQLite volumes for
 Livefire services and Caddy for HTTPS. Use a host you administer with Docker
-Compose and Node.js 24 or later.
+Compose and Dart 3.12 or later.
 
 ## Prepare the domain
 
@@ -24,8 +24,9 @@ The worker listeners require the gateway’s shared token. [PDS domain setup](ht
 From the repository root:
 
 ```sh
+(cd apps/site && dart pub get)
 cd deploy/self-host
-node init.mjs init example.org admin@example.org
+dart ../../apps/site/tool/install.dart init example.org admin@example.org
 docker compose --env-file .local/installation.env up -d pds node caddy
 ```
 
@@ -40,7 +41,7 @@ asset account and start the rest:
 ```sh
 curl -fsS https://pds.example.org/xrpc/_health
 curl -sS -o /dev/null -w '%{http_code}\n' https://node.example.org/v1/rooms
-node init.mjs assets
+dart ../../apps/site/tool/install.dart assets
 docker compose --env-file .local/installation.env up -d --build
 ```
 

@@ -20,7 +20,7 @@ RUN npm ci
 # consumes (markdown imports + the build-time spec cross-check).
 COPY apps/site/ ./
 COPY docs/ /src/docs/
-COPY tool/compile_js.dart /src/tool/
+COPY tool/compile_js.dart tool/build_files.dart /src/tool/
 COPY packages/livefire/ /src/packages/livefire/
 COPY packages/livefire_hosting/ /src/packages/livefire_hosting/
 COPY packages/livefire_publishing/ /src/packages/livefire_publishing/

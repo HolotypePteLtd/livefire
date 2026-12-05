@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../../../tool/compile_js.dart';
+
 Future<void> buildAstroConfig(Directory root) async {
   final output = Directory('${root.path}/build');
   await output.create(recursive: true);
@@ -19,6 +21,29 @@ export default defineConfig({
   integrations: [starlight(${jsonEncode(_starlight)})],
 });
 ''');
+  await File('${root.path}/src/content.config.ts').writeAsString('''
+import { defineCollection } from 'astro:content';
+import { docsLoader } from '@astrojs/starlight/loaders';
+import { docsSchema } from '@astrojs/starlight/schema';
+
+export const collections = {
+  docs: defineCollection({ loader: docsLoader(), schema: docsSchema() }),
+};
+''');
+  for (final name in ['directory', 'docs_search']) {
+    final script = '${output.path}/$name.dart.js';
+    await dartCommand(root, [
+      'compile',
+      'js',
+      '--no-source-maps',
+      '-O2',
+      '-o',
+      script,
+      'web/$name.dart',
+    ]);
+    final dependencies = File('$script.deps');
+    if (await dependencies.exists()) await dependencies.delete();
+  }
 }
 
 const _config = {

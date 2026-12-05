@@ -2,12 +2,4 @@
 import Search from '@astrojs/starlight/components/Search.astro';
 ---
 <Search {...Astro.props} />
-<script is:inline>
-  // The keyboard hint is visible on desktop. Include that same shortcut
-  // in the button name for voice control and screen readers.
-  {
-    const button = document.querySelector('site-search [data-open-modal]');
-    const keys = button?.querySelector('kbd')?.textContent.trim();
-    if (keys) button.setAttribute('aria-label', button.getAttribute('aria-label') + ' ' + keys);
-  }
-</script>
+<script is:inline defer src="/docs_search.dart.js"></script>

@@ -107,9 +107,9 @@ The SDK has a local integration fixture for the hosted path. It starts a loopbac
 With Chrome, Node.js, Playwright, and the runtime's pinned Python requirements available, run this from the SDK checkout.
 
 ```sh
-cd apps/worker_runtime
-dart ../game_gateway/tool/build.dart
-node tests/room-player.mjs
+npm ci --prefix tool/integration
+dart apps/game_gateway/tool/build.dart
+dart tool/integration/run.dart room-player
 ```
 
 Set `RUNTIME_PYTHON` to your virtual environment's Python if you installed the runtime requirements there. The fixture uses a small Wasm counter by default. [Fixture and ReactPhysics3D example](https://github.com/HolotypePteLtd/livefire/tree/master/apps/worker_runtime#verify-reactphysics3d-in-a-published-room)

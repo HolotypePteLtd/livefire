@@ -7,13 +7,13 @@ services:
       - "${HTTP_PORT:-80}:80"
       - "${HTTPS_PORT:-443}:443"
     environment:
-      SITE_HOST: ${SITE_HOST:?run init.mjs}
-      GAME_HOST: ${GAME_HOST:?run init.mjs}
-      NODE_HOST: ${NODE_HOST:?run init.mjs}
-      PDS_HOST: ${PDS_HOST:?run init.mjs}
-      EXECUTOR_HOST: ${EXECUTOR_HOST:?run init.mjs}
-      ROOM_HOST: ${ROOM_HOST:?run init.mjs}
-      ACME_EMAIL: ${ACME_EMAIL:?run init.mjs}
+      SITE_HOST: ${SITE_HOST:?run the Dart installation tool}
+      GAME_HOST: ${GAME_HOST:?run the Dart installation tool}
+      NODE_HOST: ${NODE_HOST:?run the Dart installation tool}
+      PDS_HOST: ${PDS_HOST:?run the Dart installation tool}
+      EXECUTOR_HOST: ${EXECUTOR_HOST:?run the Dart installation tool}
+      ROOM_HOST: ${ROOM_HOST:?run the Dart installation tool}
+      ACME_EMAIL: ${ACME_EMAIL:?run the Dart installation tool}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
@@ -22,10 +22,10 @@ services:
     image: ghcr.io/bluesky-social/pds:latest
     restart: unless-stopped
     environment:
-      PDS_HOSTNAME: ${PDS_HOST:?run init.mjs}
-      PDS_JWT_SECRET: ${PDS_JWT_SECRET:?run init.mjs}
-      PDS_ADMIN_PASSWORD: ${PDS_ADMIN_PASSWORD:?run init.mjs}
-      PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX: ${PDS_PLC_ROTATION_KEY:?run init.mjs}
+      PDS_HOSTNAME: ${PDS_HOST:?run the Dart installation tool}
+      PDS_JWT_SECRET: ${PDS_JWT_SECRET:?run the Dart installation tool}
+      PDS_ADMIN_PASSWORD: ${PDS_ADMIN_PASSWORD:?run the Dart installation tool}
+      PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX: ${PDS_PLC_ROTATION_KEY:?run the Dart installation tool}
       PDS_DATA_DIRECTORY: /pds
       PDS_BLOBSTORE_DISK_LOCATION: /pds/blobs
       PDS_DID_PLC_URL: https://plc.directory
@@ -40,7 +40,7 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     environment:
-      LIVEFIRE_CREDENTIALS_KEY: ${LIVEFIRE_CREDENTIALS_KEY:?run init.mjs}
+      LIVEFIRE_CREDENTIALS_KEY: ${LIVEFIRE_CREDENTIALS_KEY:?run the Dart installation tool}
     volumes:
       - ./.local/node.json:/etc/rooms/node.json:ro
       - ./.local/oauth-client-jwks.json:/etc/rooms/oauth-client-jwks.json:ro
@@ -50,16 +50,16 @@ services:
       context: ../..
       dockerfile: deploy/self-host/Site.Dockerfile
       args:
-        PUBLISHER_ORIGIN: https://${SITE_HOST:?run init.mjs}
-        GAME_ORIGIN: https://${GAME_HOST:?run init.mjs}
-        ASSET_NODE_ORIGIN: https://${NODE_HOST:?run init.mjs}
-        ASSET_PDS_ORIGIN: https://${PDS_HOST:?run init.mjs}
+        PUBLISHER_ORIGIN: https://${SITE_HOST:?run the Dart installation tool}
+        GAME_ORIGIN: https://${GAME_HOST:?run the Dart installation tool}
+        ASSET_NODE_ORIGIN: https://${NODE_HOST:?run the Dart installation tool}
+        ASSET_PDS_ORIGIN: https://${PDS_HOST:?run the Dart installation tool}
         ASSET_DID: ${ASSET_DID:-}
     restart: unless-stopped
     environment:
-      PUBLISHER_ORIGIN: https://${SITE_HOST:?run init.mjs}
-      ASSET_NODE_ORIGIN: https://${NODE_HOST:?run init.mjs}
-      ASSET_PDS_ORIGIN: https://${PDS_HOST:?run init.mjs}
+      PUBLISHER_ORIGIN: https://${SITE_HOST:?run the Dart installation tool}
+      ASSET_NODE_ORIGIN: https://${NODE_HOST:?run the Dart installation tool}
+      ASSET_PDS_ORIGIN: https://${PDS_HOST:?run the Dart installation tool}
     volumes:
       - site-data:/data
   gateway:
@@ -68,17 +68,17 @@ services:
       dockerfile: apps/game_gateway/Dockerfile
     restart: unless-stopped
     environment:
-      GAME_ORIGIN: https://${GAME_HOST:?run init.mjs}
-      PUBLISHER_ORIGIN: https://${SITE_HOST:?run init.mjs}
-      ASSET_NODE_ORIGIN: https://${NODE_HOST:?run init.mjs}
-      ASSET_PDS_ORIGIN: https://${PDS_HOST:?run init.mjs}
+      GAME_ORIGIN: https://${GAME_HOST:?run the Dart installation tool}
+      PUBLISHER_ORIGIN: https://${SITE_HOST:?run the Dart installation tool}
+      ASSET_NODE_ORIGIN: https://${NODE_HOST:?run the Dart installation tool}
+      ASSET_PDS_ORIGIN: https://${PDS_HOST:?run the Dart installation tool}
       ASSET_DID: ${ASSET_DID:-}
       ASSET_SIGNING_KEY: ${ASSET_SIGNING_KEY:-}
-      WORKER_IDENTITY_ORIGIN: https://${NODE_HOST:?run init.mjs}
-      WORKER_EXECUTOR_URL: https://${EXECUTOR_HOST:?run init.mjs}
-      WORKER_ROOM_URL: https://${ROOM_HOST:?run init.mjs}
-      WORKER_EXECUTOR_TOKEN: ${WORKER_EXECUTOR_TOKEN:?run init.mjs}
-      WORKER_SESSION_KEY: ${WORKER_SESSION_KEY:?run init.mjs}
+      WORKER_IDENTITY_ORIGIN: https://${NODE_HOST:?run the Dart installation tool}
+      WORKER_EXECUTOR_URL: https://${EXECUTOR_HOST:?run the Dart installation tool}
+      WORKER_ROOM_URL: https://${ROOM_HOST:?run the Dart installation tool}
+      WORKER_EXECUTOR_TOKEN: ${WORKER_EXECUTOR_TOKEN:?run the Dart installation tool}
+      WORKER_SESSION_KEY: ${WORKER_SESSION_KEY:?run the Dart installation tool}
     volumes:
       - gateway-data:/data
   worker:
@@ -86,10 +86,10 @@ services:
       context: ../../apps/worker_runtime
     restart: unless-stopped
     environment:
-      WORKER_EXECUTOR_TOKEN: ${WORKER_EXECUTOR_TOKEN:?run init.mjs}
-      WORKER_ENCRYPTION_KEY: ${WORKER_ENCRYPTION_KEY:?run init.mjs}
-      WORKER_AUTHORITY_NODE: https://${NODE_HOST:?run init.mjs}
-      WORKER_AUTHORITY_PDS: https://${PDS_HOST:?run init.mjs}
+      WORKER_EXECUTOR_TOKEN: ${WORKER_EXECUTOR_TOKEN:?run the Dart installation tool}
+      WORKER_ENCRYPTION_KEY: ${WORKER_ENCRYPTION_KEY:?run the Dart installation tool}
+      WORKER_AUTHORITY_NODE: https://${NODE_HOST:?run the Dart installation tool}
+      WORKER_AUTHORITY_PDS: https://${PDS_HOST:?run the Dart installation tool}
     volumes:
       - worker-data:/data
 volumes:

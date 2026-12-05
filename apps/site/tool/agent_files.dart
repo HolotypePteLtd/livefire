@@ -1,29 +1,96 @@
-#!/usr/bin/env node
-// Generates the agent endpoints public/llms.txt and public/llms-full.txt
-// from the same sources the site renders — no hand-copied drift. Run by
-// `npm run build` (and standalone via `npm run gen`).
-import { readFileSync, writeFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
+import 'dart:convert';
+import 'dart:io';
 
-const siteDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const repoDir = path.resolve(siteDir, '..', '..');
-const docsDir = path.join(siteDir, 'src/content/docs/docs');
-const read = (p) => readFileSync(p, 'utf8');
+String _read(String path) => File(path).readAsStringSync();
 
-// Strip Starlight frontmatter and MDX plumbing so the output is plain
-// markdown a text model can read directly.
-function plainMarkdown(file, baseDir) {
-  let text = read(path.join(baseDir, file));
-  text = text.replace(/^---\n[\s\S]*?\n---\n/, '');
-  text = text
+String _plainMarkdown(String path) => _read(path)
+    .replaceFirst(RegExp(r'^---\n[\s\S]*?\n---\n'), '')
     .split('\n')
-    .filter((line) => !/^import\s/.test(line) && !/^<\/?\w+.*>\s*$/.test(line))
-    .join('\n');
-  return text.trim();
+    .where((line) => !RegExp(r'^import\s|^</?\w+.*>\s*$').hasMatch(line))
+    .join('\n')
+    .trim();
+
+void generateAgentFiles(Directory site) {
+  final docs = '${site.path}/src/content/docs/docs';
+  final repositoryDocs = '${site.parent.parent.path}/docs';
+  final sections = [
+    ('Overview', _plainMarkdown('$docs/index.mdx')),
+    ('Publish a game', _plainMarkdown('$docs/games-hub.md')),
+    ('Detailed guide', _plainMarkdown('$docs/detailed-guide.md')),
+    ('Glossary', _plainMarkdown('$docs/glossary.md')),
+    (
+      'Instant multiplayer server',
+      _plainMarkdown('$docs/multiplayer-server.md'),
+    ),
+    ('Shared state rooms', _plainMarkdown('$docs/shared-state-rooms.md')),
+    ('Physics rooms', _plainMarkdown('$docs/physics-rooms.md')),
+    ('Player accounts', _plainMarkdown('$docs/accounts.md')),
+    ('Identity ladder', _plainMarkdown('$docs/identity-ladder.md')),
+    ('Where accounts live', _plainMarkdown('$docs/where-accounts-live.md')),
+    ('How it works', _plainMarkdown('$docs/how-it-works.md')),
+    ('Identity (reference page)', _plainMarkdown('$docs/identity.mdx')),
+    (
+      'Identity (repository document)',
+      _plainMarkdown('$repositoryDocs/identity.md'),
+    ),
+    (
+      'Wire protocol (reference page with frame table)',
+      _plainMarkdown('$docs/protocol.mdx'),
+    ),
+    (
+      'Writing a client in any language',
+      _plainMarkdown('$docs/protocol-clients.mdx'),
+    ),
+    (
+      'Wire protocol (repository document)',
+      _plainMarkdown('$repositoryDocs/protocol.md'),
+    ),
+    ('Room templates (reference page)', _plainMarkdown('$docs/templates.mdx')),
+    (
+      'Room templates (repository document)',
+      _plainMarkdown('$repositoryDocs/room_templates.md'),
+    ),
+    ('Rooms server HTTP API (reference page)', _plainMarkdown('$docs/api.mdx')),
+    (
+      'Rooms server HTTP API (repository document)',
+      _plainMarkdown('$repositoryDocs/control_plane_api.md'),
+    ),
+    ('Developer panel', _plainMarkdown('$docs/panel.md')),
+    ('Self-host Livefire', _plainMarkdown('$docs/self-hosting.md')),
+    (
+      'Sample self-hosted installation',
+      _plainMarkdown('$docs/sample-installation.md'),
+    ),
+    (
+      'RoomAuthority interface contract (spec)',
+      _read('${site.path}/public/spec/room-authority.md'),
+    ),
+  ];
+  final full = StringBuffer('''# Livefire — full documentation
+
+> Single-file export of the Livefire docs site for text models.
+> Source of truth: the Livefire repository (docs/, packages/, examples/).
+
+## Contents
+
+''');
+  for (final (index, (title, _)) in sections.indexed) {
+    full.writeln('${index + 1}. $title');
+  }
+  full.write('\n---\n\n');
+  for (final (title, body) in sections) {
+    full.write('# $title\n\n$body\n\n---\n\n');
+  }
+  final all = '${full.toString().trimRight()}\n';
+  File('${site.path}/public/llms.txt').writeAsStringSync(_index);
+  File('${site.path}/public/llms-full.txt').writeAsStringSync(all);
+  stdout.writeln(
+    'Wrote public/llms.txt (${utf8.encode(_index).length} bytes) and '
+    'public/llms-full.txt (${utf8.encode(all).length} bytes).',
+  );
 }
 
-const llmsTxt = `# Livefire
+const _index = r'''# Livefire
 
 > Developers publishing a browser game on Livefire should start with the publishing guide.
 > Game developers integrating rooms, chat, or physics should use the SDK guides.
@@ -67,108 +134,4 @@ const llmsTxt = `# Livefire
 
 - [Home](/): player directory of currently published games.
 - [Developers](/developers/): publish a browser game, start an idea, or choose multiplayer, physics, shared state, chat, and player identity guides.
-`;
-
-const sections = [
-  {
-    title: 'Overview',
-    body: plainMarkdown('index.mdx', docsDir),
-  },
-  { title: 'Publish a game', body: plainMarkdown('games-hub.md', docsDir) },
-  { title: 'Detailed guide', body: plainMarkdown('detailed-guide.md', docsDir) },
-  { title: 'Glossary', body: plainMarkdown('glossary.md', docsDir) },
-  {
-    title: 'Instant multiplayer server',
-    body: plainMarkdown('multiplayer-server.md', docsDir),
-  },
-  {
-    title: 'Shared state rooms',
-    body: plainMarkdown('shared-state-rooms.md', docsDir),
-  },
-  {
-    title: 'Physics rooms',
-    body: plainMarkdown('physics-rooms.md', docsDir),
-  },
-  {
-    title: 'Player accounts',
-    body: plainMarkdown('accounts.md', docsDir),
-  },
-  {
-    title: 'Identity ladder',
-    body: plainMarkdown('identity-ladder.md', docsDir),
-  },
-  {
-    title: 'Where accounts live',
-    body: plainMarkdown('where-accounts-live.md', docsDir),
-  },
-  {
-    title: 'How it works',
-    body: plainMarkdown('how-it-works.md', docsDir),
-  },
-  {
-    title: 'Identity (reference page)',
-    body: plainMarkdown('identity.mdx', docsDir),
-  },
-  {
-    title: 'Identity (repository document)',
-    body: plainMarkdown('identity.md', path.join(repoDir, 'docs')),
-  },
-  {
-    title: 'Wire protocol (reference page with frame table)',
-    body: plainMarkdown('protocol.mdx', docsDir),
-  },
-  {
-    title: 'Writing a client in any language',
-    body: plainMarkdown('protocol-clients.mdx', docsDir),
-  },
-  {
-    title: 'Wire protocol (repository document)',
-    body: plainMarkdown('protocol.md', path.join(repoDir, 'docs')),
-  },
-  {
-    title: 'Room templates (reference page)',
-    body: plainMarkdown('templates.mdx', docsDir),
-  },
-  {
-    title: 'Room templates (repository document)',
-    body: plainMarkdown('room_templates.md', path.join(repoDir, 'docs')),
-  },
-  { title: 'Rooms server HTTP API (reference page)', body: plainMarkdown('api.mdx', docsDir) },
-  {
-    title: 'Rooms server HTTP API (repository document)',
-    body: plainMarkdown('control_plane_api.md', path.join(repoDir, 'docs')),
-  },
-  { title: 'Developer panel', body: plainMarkdown('panel.md', docsDir) },
-  { title: 'Self-host Livefire', body: plainMarkdown('self-hosting.md', docsDir) },
-  { title: 'Sample self-hosted installation', body: plainMarkdown('sample-installation.md', docsDir) },
-  {
-    title: 'RoomAuthority interface contract (spec)',
-    body: read(path.join(siteDir, 'public/spec/room-authority.md')),
-  },
-];
-
-const header = `# Livefire — full documentation
-
-> Single-file export of the Livefire docs site for text models.
-> Source of truth: the Livefire repository (docs/, packages/, examples/).
-
-## Contents
-
-${sections.map((s, i) => `${i + 1}. ${s.title}`).join('\n')}
-`;
-
-const llmsFull =
-  header +
-  '\n---\n\n' +
-  sections
-    .map((s) => `# ${s.title}\n\n${s.body}\n\n---\n\n`)
-    .join('')
-    .trimEnd() +
-  '\n';
-
-writeFileSync(path.join(siteDir, 'public/llms.txt'), llmsTxt);
-writeFileSync(path.join(siteDir, 'public/llms-full.txt'), llmsFull);
-console.log(
-  `gen-agent-files: wrote public/llms.txt (${llmsTxt.length} bytes), ` +
-    `public/llms-full.txt (${llmsFull.length} bytes)`,
-);
+''';

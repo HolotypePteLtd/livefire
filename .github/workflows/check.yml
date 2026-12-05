@@ -65,7 +65,7 @@ jobs:
         working-directory: apps/cli
       - run: npm ci && npm run build:pages
         working-directory: apps/site
-      - run: node --test apps/game_gateway/*.test.mjs apps/site/lib/*.test.mjs apps/site/scripts/check-agent-handoff.mjs
+      - run: dart tool/integration/run.dart server
 
   container:
     name: Build ${{ matrix.service }} image
@@ -82,10 +82,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: apps/site/.nvmrc
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: 3.12.1
+      - run: dart pub get
+        working-directory: apps/site
       - name: Prepare Compose build
         working-directory: deploy/self-host
         run: |
-          node init.mjs init example.org ci@example.org
+          dart ../../apps/site/tool/install.dart init example.org ci@example.org
           printf '%s\n' 'ASSET_DID=did:plc:aaaaaaaaaaaaaaaaaaaaaaaa' >> .local/installation.env
           docker compose --env-file .local/installation.env config --quiet
       - name: Build Linux image

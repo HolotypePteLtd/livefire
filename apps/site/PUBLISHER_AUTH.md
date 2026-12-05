@@ -48,7 +48,7 @@ a later release reuses the reservation. A failed PDS write keeps the reservation
 Set `ASSET_DID` to the pinned asset account and install its dedicated JWK as
 the deployment secret `ASSET_SIGNING_KEY`. The service recovers short-lived
 PDS credentials from the Livefire node. The operator provisioner
-`node apps/site/scripts/provision-asset-account.mjs /private/path/recovery.jwk`
+`dart apps/site/tool/asset_account.dart /private/path/recovery.jwk`
 reuses that key on retries and prints the public DID. Back up the key securely
 alongside the PDS and publisher database. Keep the service account reserved
 for assets and the private key outside the checkout.

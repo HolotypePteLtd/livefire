@@ -3,7 +3,7 @@
 A browser publisher for the Livefire games directory. Choose your built game folder, upload it, and try the generated preview. Review and publish to get a stable player link. The shared gateway supplies browser storage and shared room state. The service declaration in a prepared folder identifies additional runtime needs before uploading. **Start with a game idea** generates a prompt for a coding agent. Drafts stay in this browser.
 
 ```sh
-python3 tool/build.py
+dart tool/build.dart
 python3 -m http.server 8899 --bind 127.0.0.1 -d build/web
 ```
 
@@ -11,9 +11,9 @@ Open `http://127.0.0.1:8899/` and sign in to start a blank listing. Choose a sav
 
 Sign in with a Bluesky or AT Protocol handle to publish under that account’s DID. The browser requests game record and upload permissions from the account’s provider. Browser code, builds and catalog records go to the selected repository. Images, models, audio and other data go into Livefire’s asset account. The build pins the exact asset record, and the editor can download the complete release as a ZIP. When email, GitHub or Google is enabled, the developer can also sign in that way and choose a hosted publisher handle. The account guide lives at [/developers/publisher-accounts/](https://livefire.pages.dev/developers/publisher-accounts/). Unpublished drafts stay on this device.
 
-The page and CLI use the [shared Dart publisher](../../packages/livefire_publishing/lib/livefire_publishing.dart) for build validation, uploads, release approval, and listing changes. The build compiles the Dart account and editor UI to JavaScript. Node builds the browser OAuth adapter and runs the browser fixtures. The OAuth redirect and client metadata use the canonical HTTPS publisher URL. Run `dart ../game_gateway/tool/build.dart` before running either browser fixture. Run `node tool/check-atproto.cjs http://127.0.0.1:8899` for an isolated browser test that exercises OAuth, upload and publication. The [operator guide](../site/PUBLISHER_AUTH.md) covers Google, GitHub and email activation.
+The page and CLI use the [shared Dart publisher](../../packages/livefire_publishing/lib/livefire_publishing.dart) for build validation, uploads, release approval, and listing changes. The build compiles the Dart account and editor UI to JavaScript. The build bundles the upstream AT Protocol browser OAuth library. The browser checks compile their Dart fixtures for Playwright. The OAuth redirect and client metadata use the canonical HTTPS publisher URL. The [integration checks](../../tool/integration/README.md) cover sign-in, publishing and uploads in Chrome. The [operator guide](../site/PUBLISHER_AUTH.md) covers Google, GitHub and email activation.
 
-To stage the UI at the proposed public path, build with `python3 tool/build.py --output /path/to/site/dist/publish` after building the SDK site. Run `node tool/check-ui.cjs http://127.0.0.1:8899` against a served local build with Playwright and Chrome installed for the isolated UI checks.
+To stage the UI at the proposed public path, build with `dart tool/build.dart --output /path/to/site/dist/publish` after building the SDK site.
 
 See the [publishing design](../../docs/game_publishing.md) for the public entry point, ownership, planned third-party guest integration and rollout checks.
 
