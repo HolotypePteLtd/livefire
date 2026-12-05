@@ -1,5 +1,12 @@
-/// DEPRECATED: this package is now a re-export shim for package:livefire_node/react3d.dart.
-/// Removed at the next announced breaking release.
+/// Optional ReactPhysics3D adapter for embedded Livefire servers.
 library;
-@Deprecated('import package:livefire_node/react3d.dart instead')
-export 'package:livefire_node/react3d.dart';
+
+export 'package:livefire_server/livefire_server.dart'
+    show
+        BackendPose,
+        BackendSpawn,
+        MovementIntent,
+        MovementRoomConfig,
+        PhysicsBackend;
+
+export 'src/react3d_backend.dart';

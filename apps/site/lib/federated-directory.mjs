@@ -6,8 +6,8 @@ import {
 } from "../../game_gateway/identity.mjs";
 import {
   catalog,
-  recordCid,
-  blobCid,
+  validRecordCid,
+  validBlobCid,
 } from "../../game_gateway/manifest.mjs";
 import { nodeOrigin, pdsOrigin } from "../../game_gateway/hosting-config.mjs";
 const tid = /^[2-7a-z]{13}$/;
@@ -38,7 +38,7 @@ async function inspect(did, rkey, env) {
     return { game: null };
   if (!res.ok) throw Error("Publisher repository unavailable.");
   const uri = "at://" + did + "/" + catalog + "/" + rkey;
-  if (row.uri !== uri || !recordCid.test(row.cid))
+  if (row.uri !== uri || !validRecordCid(row.cid))
     throw Error("Unexpected repository reply.");
   const v = row.value;
   if (
@@ -56,7 +56,7 @@ async function inspect(did, rkey, env) {
   )
     return { game: null };
   const blob = (image) =>
-    blobCid.test(image?.ref?.$link) &&
+    validBlobCid(image?.ref?.$link) &&
     ["image/png", "image/jpeg", "image/webp"].includes(image.mimeType)
       ? pds +
         "/xrpc/com.atproto.sync.getBlob?" +

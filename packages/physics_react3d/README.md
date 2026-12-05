@@ -1,10 +1,21 @@
-# physics_react3d (DEPRECATED shim)
+# ReactPhysics3D adapter
 
-This package is now a one-line re-export shim for
-`package:livefire_node/react3d.dart` — the ReactPhysics3D adapter moved
-into the node package (phase-2 restructure,
-the package layout in the root README). It exists so in-repo
-consumers keep compiling while they are re-pointed, and is removed at
-the next announced breaking release.
+Use this package when an embedded Dart server needs native physics rooms.
+It implements `PhysicsBackend` from `livefire_server` using ReactPhysics3D.
+Add `physics_react3d` to the embedder's dependencies and supply the factory
+when starting the embedded node.
 
-Import `package:livefire_node/react3d.dart` instead.
+```dart
+import 'package:livefire_node/livefire_node.dart';
+import 'package:physics_react3d/physics_react3d.dart';
+
+Future<NodeProcess> startPhysicsNode(NodeConfig config) =>
+    startNode(config, physicsBackendFactory: React3dPhysicsBackend.new);
+```
+
+Set `physics` to `false` in that node's configuration to disable the template.
+The adapter uses the native library build hook in `reactphysics3d_dart`.
+
+For a game published to Livefire, compile the engine into the game's Wasm
+room worker and publish it with the browser build.
+[ReactPhysics3D Wasm example](../../apps/worker_runtime/README.md#verify-reactphysics3d-in-a-published-room)

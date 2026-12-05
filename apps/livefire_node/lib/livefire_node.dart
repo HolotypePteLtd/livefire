@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:livefire_server/livefire_server.dart';
 
 import 'src/node_config.dart' show NodeConfig, NodeIdent;
-import 'src/react3d_backend.dart';
 
 export 'src/node_config.dart';
 
@@ -38,8 +37,8 @@ class NodeProcess {
 }
 
 /// Wires a complete rooms node from a validated [config]: supervisor (with
-/// the relay template always, physics rooms when enabled and the native
-/// backend available), SQLite store in the data dir, control-plane API,
+/// the relay template and, when supplied, a [physicsBackendFactory]
+/// for physics rooms), SQLite store in the data dir, control-plane API,
 /// the developer panel (`/panel`, when admins are configured) and the
 /// single multi-room listener — plus, when `auth.providers` includes
 /// `atproto`, the OAuth client provider and the DID profile service
@@ -52,7 +51,10 @@ class NodeProcess {
 /// then it moves to the shared Supabase Postgres (via Kong + the
 /// service key), `adminDids` seeds `panel_admins` once, and the panel
 /// gains admin management, scoped keys and the audit log.
-Future<NodeProcess> startNode(NodeConfig config) async {
+Future<NodeProcess> startNode(
+  NodeConfig config, {
+  PhysicsBackend Function()? physicsBackendFactory,
+}) async {
   final dataDir = Directory(config.dataDir);
   if (!await dataDir.exists()) {
     await dataDir.create(recursive: true);
@@ -143,9 +145,9 @@ Future<NodeProcess> startNode(NodeConfig config) async {
           tokens.verify(token, roomKey: roomKey, now: DateTime.now().toUtc()),
       profileLookup: profileLookup,
     ),
-    if (config.physics)
+    if (config.physics && physicsBackendFactory != null)
       MovementAuthorityFactory(
-        React3dPhysicsBackend.new,
+        physicsBackendFactory,
         creatorVerify: (roomKey, token) =>
             tokens.verify(token, roomKey: roomKey, now: DateTime.now().toUtc()),
         profileLookup: profileLookup,

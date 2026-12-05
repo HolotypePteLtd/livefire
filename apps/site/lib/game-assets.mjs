@@ -10,11 +10,11 @@ import {
   assetCollection,
   assetPlan,
   assetPlanKey,
-  blobCid,
+  validBlobCid,
   fileCid,
   grantCollection,
   maxManifest,
-  recordCid,
+  validRecordCid,
   sha256Hex,
 } from "../../game_gateway/manifest.mjs";
 import { assetPds, assetToken } from "./asset-identity.mjs";
@@ -46,7 +46,7 @@ async function lookup(pds, did, collection, rkey, transport = fetch) {
   if (
     !res.ok ||
     row.uri !== "at://" + did + "/" + collection + "/" + rkey ||
-    !recordCid.test(row.cid) ||
+    !validRecordCid(row.cid) ||
     row.value?.$type !== collection
   )
     throw Error("Unexpected record.");
@@ -95,7 +95,7 @@ async function createOnce(env, collection, rkey, record, check) {
       if (
         result.uri !==
           "at://" + env.ASSET_DID + "/" + collection + "/" + rkey ||
-        !recordCid.test(result.cid)
+        !validRecordCid(result.cid)
       )
         throw Error("Unexpected write result.");
       return { uri: result.uri, cid: result.cid, value: record };
@@ -310,7 +310,7 @@ export async function assetUpload(request, env, parts = []) {
       return await finish(env, session.owner, plan);
     if (
       parts.length === 1 &&
-      blobCid.test(parts[0]) &&
+      validBlobCid(parts[0]) &&
       request.method === "PUT"
     )
       return await receiveFile(env, request, session.owner, plan, parts[0]);

@@ -108,6 +108,7 @@ With Chrome, Node.js, Playwright, and the runtime's pinned Python requirements a
 
 ```sh
 cd apps/worker_runtime
+dart ../game_gateway/tool/build.dart
 node tests/room-player.mjs
 ```
 

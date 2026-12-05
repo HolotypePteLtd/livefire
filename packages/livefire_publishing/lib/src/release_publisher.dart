@@ -78,7 +78,7 @@ class ReleasePublisher {
       record: {
         r'$type': grantCollection,
         'tokenHash': hashSecret(secret),
-        'planKey': hashJson([repo.did, plan]),
+        'planKey': assetPlanKey(repo.did, plan),
         'expiresAt': DateTime.now()
             .toUtc()
             .add(const Duration(hours: 1))

@@ -28,8 +28,8 @@ Quick orientation — the two templates, and the difference between them:
 - **Physics** — **the server decides**: server-simulated kinematic
   movement over configured static colliders; players send only inputs,
   so cheating gets nothing. Costs CPU per room; required for anything
-  competitive. Core implemented as `MovementTemplateAuthority` + the
-  `physics_react3d` backend.
+  competitive. Embedded servers can supply a backend to
+  `MovementTemplateAuthority`. See [Physics rooms](/docs/physics-rooms/).
 
 <TemplatesDoc />
 

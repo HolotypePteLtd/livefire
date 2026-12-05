@@ -97,22 +97,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.2.0"
-  cli_util:
-    dependency: transitive
-    description:
-      name: cli_util
-      sha256: ff6785f7e9e3c38ac98b2fb035701789de90154024a75b6cb926445e83197d1c
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.4.2"
-  code_assets:
-    dependency: transitive
-    description:
-      name: code_assets
-      sha256: "83ccdaa064c980b5596c35dd64a8d3ecc68620174ab9b90b6343b753aa721687"
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.0.0"
   collection:
     dependency: transitive
     description:
@@ -169,14 +153,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.2.0"
-  ffigen_js:
-    dependency: transitive
-    description:
-      name: ffigen_js
-      sha256: "02d20471cb37a2c56cc30116df076a8b5082e9374eddd18bfaba2db043736bb1"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.0.17-pre"
   file:
     dependency: transitive
     description:
@@ -209,14 +185,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.2.0"
-  hooks:
-    dependency: transitive
-    description:
-      name: hooks
-      sha256: "5d309c86e7ce34cd8e37aa71cb30cb652d3829b900ab145e4d9da564b31d59f7"
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.0.0"
   http:
     dependency: transitive
     description:
@@ -334,14 +302,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.4.0"
-  native_toolchain_c:
-    dependency: transitive
-    description:
-      name: native_toolchain_c
-      sha256: "6ba77bb18063eebe9de401f5e6437e95e1438af0a87a3a39084fbd37c90df572"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.17.6"
   node_preamble:
     dependency: transitive
     description:
@@ -398,23 +358,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.2.1"
-  quiver:
-    dependency: transitive
-    description:
-      name: quiver
-      sha256: ea0b925899e64ecdfbf9c7becb60d5b50e706ade44a85b2363be2a22d88117d2
-      url: "https://pub.dev"
-    source: hosted
-    version: "3.2.2"
-  reactphysics3d_dart:
-    dependency: "direct main"
-    description:
-      path: "."
-      ref: aaa4d304eae647749f0dc108b76a10d1c2ec0db8
-      resolved-ref: aaa4d304eae647749f0dc108b76a10d1c2ec0db8
-      url: "https://github.com/nmfisher/reactphysics3d_dart.git"
-    source: git
-    version: "0.1.0"
   shelf:
     dependency: transitive
     description:
@@ -551,14 +494,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.3.1"
-  vector_math:
-    dependency: transitive
-    description:
-      name: vector_math
-      sha256: fa49e1674cb84acb900141714e6c6e1f9ae099827c24d141430ff6819db4e1bc
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.4.4"
   vm_service:
     dependency: transitive
     description:
@@ -615,13 +550,5 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.1.4"
-  yaml_edit:
-    dependency: transitive
-    description:
-      name: yaml_edit
-      sha256: "07c9e63ba42519745182b88ca12264a7ba2484d8239958778dfe4d44fe760488"
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.2.4"
 sdks:
   dart: ">=3.12.0 <4.0.0"

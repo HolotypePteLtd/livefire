@@ -97,8 +97,8 @@ class RelayAuthorityFactory implements AuthorityFactory {
 
 /// `physics` rooms: server-simulated movement. Tick rates come from the
 /// config's `tick` section; the physics engine arrives via [backendFactory]
-/// so `server_sdk` never imports one — the node binary wires
-/// `physics_react3d`, tests wire a deterministic backend.
+/// so `livefire_server` stays independent of the engine. An embedded
+/// server can provide `physics_react3d` or another backend.
 class MovementAuthorityFactory implements AuthorityFactory {
   const MovementAuthorityFactory(this.backendFactory,
       {this.resumeGrace = const Duration(seconds: 15), this.creatorVerify,

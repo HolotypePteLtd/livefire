@@ -603,7 +603,7 @@ class NodeConfig {
 
   final int joinTokenTtlSeconds;
 
-  /// Whether the physics template (native movement engine) is wired.
+  /// Whether an embedded node may register a supplied physics backend.
   /// Disable for control-only nodes.
   final bool physics;
 

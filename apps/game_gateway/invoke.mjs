@@ -1,5 +1,5 @@
 import { publicBytes, validDid } from "./identity.mjs";
-import { releaseCollections, operationName, sha256Hex } from "./manifest.mjs";
+import { releaseCollections, validOperationName, sha256Hex } from "./manifest.mjs";
 
 const encoder = new TextEncoder();
 const json = (payload, status = 200, cookie) =>
@@ -527,7 +527,7 @@ export async function workerRoute({
   if (
     (!ruling && !["invoke", "jobs"].includes(route)) ||
     typeof body.operation !== "string" ||
-    !operationName.test(body.operation) ||
+    !validOperationName(body.operation) ||
     !Object.hasOwn(release.value.worker.operations, body.operation)
   )
     return json({ error: "Unknown worker operation." }, 404);

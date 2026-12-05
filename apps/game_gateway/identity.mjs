@@ -1,3 +1,6 @@
+import { validDid } from "./manifest.mjs";
+export { validDid };
+
 // Public HTTPS origins only. Edge lookups never forward player credentials or follow redirects.
 export const plcDid = /^did:plc:[a-z2-7]{24}$/;
 function domain(host) {
@@ -5,12 +8,6 @@ function domain(host) {
     host.length <= 253 &&
     /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*$/.test(host) &&
     !/\.(?:local|localhost|internal|arpa|onion|test|invalid)$/.test(host)
-  );
-}
-export function validDid(did) {
-  return (
-    typeof did === "string" &&
-    (plcDid.test(did) || (did.startsWith("did:web:") && domain(did.slice(8))))
   );
 }
 export async function publicBytes(response, limit) {

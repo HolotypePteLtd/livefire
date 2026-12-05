@@ -9,7 +9,7 @@ A **room template** is a built-in server authority configured entirely with JSON
 | Template | Who decides truth? | How clients interact | Best for |
 | :--- | :--- | :--- | :--- |
 | **`relay`** | **Players** (quota-enforced) | Publish JSON values to declared `playerKeys` / `roomKeys` | Casual games, lobbies, presence, turn-based state |
-| **`physics`** | **Server** (ReactPhysics3D) | Send directional/action inputs; server simulates poses | Competitive movement, obstacle worlds, anti-cheat |
+| **`physics`** | **Embedded server** with a physics backend | Send directional/action inputs; server simulates poses | Competitive movement, obstacle worlds, anti-cheat |
 
 ```text
   Relay room                                   Physics room
@@ -110,7 +110,7 @@ State is structured as `players[peerId][key]` (each player writes only their own
 
 ## 2. Physics template (`physics`)
 
-Server-simulated character movement over static colliders (`MovementTemplateAuthority` + `physics_react3d`). Players send inputs only; positions and yaw are computed server-side and replicated via the same baseline/delta lane.
+An [embedded server with a physics backend](../packages/physics_react3d) can offer this template. Players send inputs, and the server simulates movement over static colliders and replicates the resulting poses. Published games can also run their own simulation in a [Wasm room worker](worker-abi.md#realtime-room-workers).
 
 ### Example config
 

@@ -3,10 +3,10 @@ title: Physics rooms
 description: Players walk, run and jump in a world you describe in a settings file. The server computes every position, so cheating can't help.
 ---
 
-A physics room is a 3D space where players move around — walking,
-running, jumping — and nobody can teleport or speed-hack, because **the
-server** decides where everyone is. You describe the world (floor, walls,
-hills) and the controls in one settings file. No game server code.
+Configure this room template on an embedded Dart server with a physics
+backend. Players send movement inputs, and the server computes their
+positions using the floor, walls, hills, and controls in the room settings.
+For games published to Livefire, use a [Wasm room worker](/docs/detailed-guide/#declare-hosted-services).
 
 The guarantee, stated plainly: **the server computes every position.**
 Your game sends only inputs — buttons and joystick directions. A hacked
@@ -98,10 +98,8 @@ curl -X POST https://rooms.yourdomain.com/v1/rooms \
 This starts your world on the server. You get back a `url` and a one-time
 `joinToken` (create more with the tokens call — same as
 [creating a relay room](/docs/multiplayer-server/#5-create-a-room-and-invite-players)).
-The same call works against the [hosted preview
-node](/docs/multiplayer-server/#the-hosted-node-preview-rooms-without-a-server)
-— base URL `https://play.holotype.com.sg`, API key on request; physics
-rooms are enabled on it.
+Send this request to an embedded node started with a physics backend.
+[Native ReactPhysics3D adapter](https://github.com/HolotypePteLtd/livefire/tree/master/packages/physics_react3d)
 
 ## Send controls from your game
 

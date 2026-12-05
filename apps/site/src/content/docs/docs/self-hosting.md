@@ -19,10 +19,10 @@ What comes up with `docker compose up -d`:
 | `site` | one-shot init container that builds this site and publishes `dist/` into the shared `rooms-site` volume |
 | `caddy` | TLS (HTTP/2 + HTTP/3), proxies `/v1/*` and `/play/*` to the server, serves everything else (docs, `llms.txt`, `/spec/*`) from the site volume |
 
-The image is a multi-stage build: the build stage compiles the
-ReactPhysics3D native library and the AOT bundle (`dart build cli` — native
-assets linked by build hooks); the runtime is `debian:bookworm-slim`,
-unprivileged, with `libsqlite3`.
+The build stage compiles the Dart node with `dart build cli`. The runtime
+uses `debian:bookworm-slim` with `libsqlite3` and runs as an unprivileged
+user. The stock node serves relay rooms. Published games can use
+[Wasm room workers](/docs/detailed-guide/#declare-hosted-services).
 
 Bluesky sign-in needs one extra file mounted — see
 [Player accounts](/docs/accounts/). The same block powers the
@@ -46,7 +46,7 @@ Bluesky sign-in needs one extra file mounted — see
 | `limits.idleTtlSeconds` | int | 300 | Idle rooms stop ticking but keep room + state in memory |
 | `limits.connectionsPerIpPerMinute` | int | 60 | Pre-upgrade per-IP throttle |
 | `joinTokenTtlSeconds` | int | 900 (60–86400) | Issued join-token lifetime |
-| `physics` | bool | `true` | Wire the reactphysics3d physics backend (`false` → physics rooms return `unsupported_template`) |
+| `physics` | bool | `true` | Allows the physics template when an embedded node supplies a backend. |
 | `auth` | object | `["guest"]` | Sign-in providers — see [Player accounts](/docs/accounts/) and the [Identity reference](/docs/identity/) |
 
 Config is fail-fast: unknown or out-of-range fields abort startup.
@@ -84,8 +84,7 @@ Config is fail-fast: unknown or out-of-range fields abort startup.
 1. A server with Docker and ports 80/443 (TCP + UDP 443) open.
 2. DNS A/AAAA record for your domain → server IP (must resolve before
    Let's Encrypt will issue).
-3. `.env` with `DOMAIN`, `ACME_EMAIL` (the physics dependency is public —
-   no build token needed).
+3. `.env` with `DOMAIN` and `ACME_EMAIL`.
 4. `node.json` from `deploy/node.example.json` — new `nodeSecret`, real
    `apiKeys`, your game origins in `allowedOrigins`, `publicBaseUrl` =
    `https://<DOMAIN>`.
@@ -143,7 +142,7 @@ restart to roll back to SQLite mode.
 ```sh
 cd apps/livefire_node
 cp ../../deploy/node.example.json /tmp/node.json   # then edit secrets
-dart run bin/node.dart --config /tmp/node.json     # physics rooms included
+dart run bin/node.dart --config /tmp/node.json
 ```
 
 The server handles SIGINT/SIGTERM by draining (rooms closed, peers get 1001).

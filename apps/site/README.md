@@ -95,7 +95,7 @@ export CLOUDFLARE_API_TOKEN=<pages:edit token>   # from dash.cloudflare.com → 
 npm ci
 npm run deploy:cloudflare
 # equivalent long form:
-#   npm run build && npx wrangler pages deploy
+#   npm run build:pages && npx wrangler pages deploy
 ```
 
 The complete [self-hosting example](../../deploy/self-host/README.md) explains

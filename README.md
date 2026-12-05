@@ -4,7 +4,7 @@
 
 Livefire is a transport-agnostic room engine with a fixed-step authoritative simulation loop, baseline/delta state replication, automatic reconnects, built-in chat and moderation, and optional AT Protocol (Bluesky) identity. Speak it from **Dart**, **TypeScript**, or **any language** over the open JSON/binary WebSocket protocol. **Publish your game; players own their data:** a published game is a record in the developer's own repository, players' progress and results are records in theirs, and the hub (`/hub/`) lists what the network holds with live player counts.
 
-> **Package naming note:** The product is **Livefire** (renamed from Openfire; the TS SDK keeps a deprecated `Openfire` alias). The Dart packages were restructured into **`livefire`** (player SDK), **`livefire_server`** (embedder SDK) and **`livefire_node`** (runnable Livefire Node). The old names (`protocol`, `client`, `server_sdk`, `physics_react3d`, `rooms_atproto`, `rooms_node`) remain as deprecated re-export shims until the announced breaking retirement, so existing imports keep compiling while they are re-pointed.
+> **Package naming note:** The product is **Livefire** (renamed from Openfire; the TS SDK keeps a deprecated `Openfire` alias). The Dart packages were restructured into **`livefire`** (player SDK), **`livefire_server`** (embedder SDK) and **`livefire_node`** (runnable Livefire Node). The old names (`protocol`, `client`, `server_sdk`, `rooms_atproto`, `rooms_node`) remain as deprecated re-export shims until the announced breaking retirement, so existing imports keep compiling while they are re-pointed.
 
 ---
 
@@ -39,10 +39,12 @@ Use the [Livefire CLI](apps/cli/README.md) to validate a build, preview it, publ
 | Room type | Who decides truth? | Best for | Cost |
 | :--- | :--- | :--- | :--- |
 | **Relay** (`relay`) | **Players** (server enforces quotas & ownership) | Casual games, lobbies, presence, turn-based state | Nearly free |
-| **Physics** (`physics`) | **Server** (ReactPhysics3D movement & colliders) | Competitive action, movement, anti-cheat | Moderate CPU |
+| **Physics** (`physics`) | **Embedded server** with a physics backend | Competitive action and movement | Moderate CPU |
 | **Custom** (`RoomAuthority`) | **Your Dart code** | Custom game rules, custom binary codecs | Depends on sim |
 
-Every room type includes **chat**, **roster**, **pings**, **lock/kick/ban moderation**, **15 s reconnect grace**, and **baseline/delta replication** out of the box.
+Livefire Node serves relay rooms. A published game can run its physics in a [Wasm room worker](docs/worker-abi.md#realtime-room-workers). An embedded Dart server can supply a [native physics backend](packages/physics_react3d).
+
+The Dart room engine includes **chat**, **roster**, **pings**, **lock/kick/ban moderation**, **15 s reconnect grace**, and **baseline/delta replication** out of the box.
 
 ---
 
@@ -168,8 +170,9 @@ Runnable apps live in `apps/`. Reusable Dart libraries live in `packages/`.
 | [`packages/livefire`](packages/livefire) | **Player SDK** — core room engine (`RoomHub`, `RoomAuthority`, codecs, in-memory & BroadcastChannel transports), the resumable `RoomClient` with native & web WebSocket adapters, the `Livefire` facade (typed invites, guest identity with keystore adapters). Pure Dart, web JS + Wasm clean; desktop OAuth behind `package:livefire/atproto.dart`. |
 | [`packages/livefire_publishing`](packages/livefire_publishing) | **Publishing SDK** with catalog records, directory reads, release validation, uploads, and promotion on Dart VM, web JS, and web Wasm. |
 | [`packages/livefire_server`](packages/livefire_server) | **Embedder SDK** — dedicated server (`RoomServer`), multi-room `RoomSupervisor`, `RoomsListener`, `/v1` HTTP API, `/panel`, `/ident`, AT Protocol provider, `RelayAuthority`, `MovementTemplateAuthority`, SQLite & Supabase stores, guest credential custody (encryption at rest + rotation), identity linking, the games hub (firehose consumer, directory index, `/hub/`). `MatchEventPublisher` behind `package:livefire_server/match_events.dart`. |
-| [`apps/livefire_node`](apps/livefire_node) | **Livefire Node** — `bin/node.dart --config node.json`, config, the ReactPhysics3D `PhysicsBackend` (also `package:livefire_node/react3d.dart`). |
-| `packages/{protocol,client,server_sdk,node,physics_react3d,atproto_identity}` | Deprecated one-line re-export shims for the packages above. |
+| [`apps/livefire_node`](apps/livefire_node) | **Livefire Node** with room management, identity, and WebSockets. |
+| [`packages/physics_react3d`](packages/physics_react3d) | Optional native ReactPhysics3D backend for embedded Dart servers. |
+| `packages/{protocol,client,server_sdk,node,atproto_identity}` | Deprecated one-line re-export shims for the packages above. |
 | [`sdk/typescript`](sdk/typescript) | Zero-dependency TypeScript client (`livefire-sdk`), admin API, and guest identity SDK. |
 | [`docs/`](docs) | Protocol, HTTP API, room templates, and identity specifications. |
 | [`apps/site/`](apps/site) | Public game directory and documentation. |

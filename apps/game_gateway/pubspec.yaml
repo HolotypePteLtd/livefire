@@ -1,0 +1,9 @@
+name: livefire_game_gateway
+description: JavaScript bindings for the Livefire gateway's shared Dart release rules.
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: ^3.12.0
+dependencies:
+  livefire_publishing:
+    path: ../../packages/livefire_publishing

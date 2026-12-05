@@ -22,6 +22,7 @@ const maxFile = 16 * 1024 * 1024;
 const maxBuild = 64 * 1024 * 1024;
 const maxWorker = 512 * 1024;
 const maxFiles = 256;
+const maxManifest = 80 * 1024;
 
 final buildKey = RegExp(r'^[0-9a-f]{32}$');
 final _assetKey = RegExp(r'^[0-9a-f]{64}$');
@@ -65,6 +66,9 @@ bool validDid(Object? did) =>
     (_plc.hasMatch(did) ||
         (_web.hasMatch(did) && did.length <= 261 && !_internal.hasMatch(did)));
 bool validRecordCid(Object? cid) => cid is String && _recordCid.hasMatch(cid);
+bool validBlobCid(Object? cid) => cid is String && _blobCid.hasMatch(cid);
+bool validOperationName(String name) =>
+    _method.hasMatch(name) && !_reservedOperation(name);
 bool pathOK(Object? name) =>
     name is String &&
     name.length <= 220 &&
@@ -81,7 +85,17 @@ bool codeFile(String path, Json? agent) =>
 String hashSecret(String value) =>
     sha256.convert(utf8.encode(value)).toString();
 String hashJson(Object? value) => hashSecret(jsonEncode(value));
-String fileCid(List<int> bytes) => CID.createFromBytes(bytes).toString();
+String fileCid(List<int> bytes) =>
+    fileCidFromDigest(sha256.convert(bytes).bytes);
+
+/// Encodes a SHA-256 digest as a CIDv1 for raw blob bytes.
+String fileCidFromDigest(List<int> digest) {
+  if (digest.length != 32) {
+    throw const FormatException('Invalid SHA-256 digest.');
+  }
+  return CID.fromList([1, 0x55, 0x12, 0x20, ...digest]).toString();
+}
+
 Json object(Object? value) {
   if (value is! Json) throw const FormatException('Expected a JSON object.');
   return value;
@@ -144,6 +158,24 @@ Json agentDescriptor(Object? raw) {
   };
 }
 
+const _createRecordPrefix = 'repo.create:';
+
+String? _writeCollection(String capability) {
+  if (!capability.startsWith(_createRecordPrefix)) return null;
+  final collection = capability.substring(_createRecordPrefix.length);
+  return _collection(collection, 240) ? collection : null;
+}
+
+List<String> releaseCollections(Json? worker) {
+  if (worker == null) return [];
+  final operations = object(worker['operations']);
+  return {
+    for (final policy in operations.values)
+      for (final capability in object(policy)['capabilities'] as List)
+        ?_writeCollection(capability as String),
+  }.toList()..sort();
+}
+
 bool _capability(String value) =>
     {
       'state.read',
@@ -152,7 +184,7 @@ bool _capability(String value) =>
       'match.transition',
     }.contains(value) ||
     RegExp(r'^provider:[a-z][a-z0-9_]{0,39}$').hasMatch(value) ||
-    (value.startsWith('repo.create:') && _collection(value.substring(12), 240));
+    _writeCollection(value) != null;
 
 bool hasRules(Json worker) => object(worker['operations']).values.any(
   (operation) => (object(operation)['capabilities'] as List).any(
@@ -183,8 +215,7 @@ Json workerDescriptor(Object? raw) {
     final policy = object(operations[name]);
     final callers = stringList(policy['callers'], 32),
         caps = stringList(policy['capabilities'], 8);
-    if (!_method.hasMatch(name) ||
-        _reservedOperation(name) ||
+    if (!validOperationName(name) ||
         policy.keys.any((key) => !{'callers', 'capabilities'}.contains(key)) ||
         callers.isEmpty ||
         callers.any(
@@ -252,8 +283,7 @@ bool validBlob(Json blob, {String? cid, int? size}) {
   final link = ref is Json ? ref[r'$link'] : null;
   final length = blob['size'], mime = blob['mimeType'];
   return blob[r'$type'] == 'blob' &&
-      link is String &&
-      _blobCid.hasMatch(link) &&
+      validBlobCid(link) &&
       (cid == null || cid == link) &&
       length is int &&
       length >= 0 &&
@@ -263,19 +293,97 @@ bool validBlob(Json blob, {String? cid, int? size}) {
       mime.length <= 128;
 }
 
+List<Json> _releaseFiles(Object? raw) {
+  if (raw is! List || raw.isEmpty || raw.length > maxFiles) {
+    throw const FormatException('Invalid build file list.');
+  }
+  final files = <Json>[];
+  final paths = <String>{};
+  var total = 0;
+  for (final item in raw) {
+    final file = object(item);
+    final path = file['path'], blob = object(file['blob']);
+    if (path is! String ||
+        !pathOK(path) ||
+        !paths.add(path) ||
+        !validBlob(blob)) {
+      throw const FormatException('Invalid release file.');
+    }
+    total += blob['size'] as int;
+    files.add(file);
+  }
+  if (total > maxBuild) {
+    throw const FormatException('Build exceeds the release size limit.');
+  }
+  return files;
+}
+
+List<Json> checkSplitFiles(Json manifest, Json set, String owner) {
+  final assets = set['files'];
+  if (set[r'$type'] != assetCollection ||
+      set['publisher'] != owner ||
+      assets is! List ||
+      assets.isEmpty ||
+      assets.length > maxFiles) {
+    throw const FormatException('Invalid asset set for this publisher.');
+  }
+  final agent = manifest['agent'] as Json?;
+  final files = _releaseFiles([...(manifest['files'] as List), ...assets]);
+  if (assets.any((asset) => codeFile(object(asset)['path'] as String, agent))) {
+    throw const FormatException('Invalid asset set for this publisher.');
+  }
+  return files;
+}
+
+List<Json> assetPlan(Object? raw) {
+  if (raw is! List || raw.isEmpty || raw.length > maxFiles) {
+    throw const FormatException('Invalid asset count.');
+  }
+  final plan = <Json>[];
+  final paths = <String>{};
+  final sizes = <String, int>{};
+  var total = 0;
+  for (final item in raw) {
+    final file = object(item);
+    final path = file['path'], cid = file['cid'], size = file['size'];
+    if (path is! String ||
+        !pathOK(path) ||
+        codeFile(path, null) ||
+        !paths.add(path) ||
+        cid is! String ||
+        !validBlobCid(cid) ||
+        size is! int ||
+        size < 0 ||
+        size > maxFile ||
+        (sizes.containsKey(cid) && sizes[cid] != size)) {
+      throw const FormatException('Invalid asset path, size or CID.');
+    }
+    sizes[cid] = size;
+    total += size;
+    plan.add({'path': path, 'cid': cid, 'size': size});
+  }
+  if (total > maxBuild) {
+    throw const FormatException('Assets exceed the release size limit.');
+  }
+  return plan
+    ..sort((a, b) => (a['path'] as String).compareTo(b['path'] as String));
+}
+
+String assetPlanKey(String owner, Object? plan) =>
+    hashJson([owner, assetPlan(plan)]);
+
 // JSON ordering is part of the platform's release-address contract.
 String manifestKey(Json record, String assetDid) {
   if (record[r'$type'] != buildCollection ||
       !pathOK(record['entry']) ||
       !_html.hasMatch(record['entry'] as String) ||
-      utf8.encode(jsonEncode(record)).length > 80 * 1024) {
+      utf8.encode(jsonEncode(record)).length > maxManifest) {
     throw const FormatException('Invalid build manifest.');
   }
-  final files = record['files'];
-  if (files is! List || files.isEmpty || files.length > maxFiles) {
-    throw const FormatException('Invalid build file list.');
-  }
-  final serviceList = services(record['services'] ?? const []);
+  final files = _releaseFiles(record['files']);
+  final serviceList = services(
+    record.containsKey('services') ? record['services'] : const [],
+  );
   final agent = record.containsKey('agent')
       ? agentDescriptor(record['agent'])
       : null;
@@ -289,24 +397,18 @@ String manifestKey(Json record, String assetDid) {
     throw const FormatException('Invalid build services or asset reference.');
   }
   final sizes = <String, int>{};
-  var total = 0;
   final sorted = <List<dynamic>>[];
-  for (final raw in files) {
-    final file = object(raw);
-    final blob = object(file['blob']), path = file['path'];
-    if (!pathOK(path) ||
-        sizes.containsKey(path) ||
-        !validBlob(blob) ||
-        (assets != null && !codeFile(path as String, agent))) {
-      throw const FormatException('Invalid release file.');
+  for (final file in files) {
+    final blob = object(file['blob']), path = file['path'] as String;
+    if (assets != null && !codeFile(path, agent)) {
+      throw const FormatException('Invalid split game build.');
     }
     final length = blob['size'] as int;
-    sizes[path as String] = length;
-    total += length;
+    sizes[path] = length;
     sorted.add([path, blob['ref'][r'$link'], length, blob['mimeType']]);
   }
-  if (total > maxBuild || !sizes.containsKey(record['entry'])) {
-    throw const FormatException('Invalid build size or entry.');
+  if (!sizes.containsKey(record['entry'])) {
+    throw const FormatException('Missing game entry.');
   }
   if (agent != null &&
       ((sizes[agent['instructions']] ?? 0) < 1 ||
@@ -339,8 +441,8 @@ Uri gameUrl(Uri gateway, String kind, String did, String key) {
       !(kind == 'g' && isTid(key) || kind == 'b' && buildKey.hasMatch(key))) {
     throw const FormatException('Unsupported game address.');
   }
-  return gateway.replace(
-    path: '/$kind/${_plc.hasMatch(did) ? did.substring(8) : did}/$key/',
+  return gateway.resolve(
+    '/$kind/${_plc.hasMatch(did) ? did.substring(8) : did}/$key/',
   );
 }
 

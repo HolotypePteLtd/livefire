@@ -57,7 +57,6 @@ Future<void> main(List<String> args) async {
   stdout.writeln(
     'rooms-node listening on ${config.listen.address}:${node.port} '
     '(public: ${config.publicBaseUrl}, '
-    'physics: ${config.physics ? 'on' : 'off'}, '
     'platform: ${node.platform.mode})',
   );
 

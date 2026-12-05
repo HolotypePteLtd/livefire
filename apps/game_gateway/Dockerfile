@@ -1,4 +1,12 @@
+FROM dart:stable AS build
+WORKDIR /src
+COPY packages/livefire_publishing packages/livefire_publishing
+COPY apps/game_gateway/pubspec.* apps/game_gateway/
+COPY apps/game_gateway/tool apps/game_gateway/tool
+RUN dart apps/game_gateway/tool/build.dart
+
 FROM node:24-bookworm-slim
+COPY --from=build /src/apps/game_gateway/build/release_rules.mjs /app/apps/game_gateway/build/
 WORKDIR /app
 COPY apps/game_gateway/selfhost.mjs apps/game_gateway/worker.mjs apps/game_gateway/public-fetch.mjs apps/game_gateway/archive.mjs apps/game_gateway/takedown.mjs apps/game_gateway/
 COPY apps/game_gateway/agent.mjs apps/game_gateway/identity.mjs apps/game_gateway/invoke.mjs apps/game_gateway/manifest.mjs apps/game_gateway/player.mjs apps/game_gateway/room.mjs apps/game_gateway/hosting-config.mjs apps/game_gateway/

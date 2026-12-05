@@ -15,7 +15,6 @@
     "connectionsPerIpPerMinute": 60
   },
   "joinTokenTtlSeconds": 900,
-  "physics": true,
   "auth": {
     "providers": ["guest", "atproto"],
     "atproto": {

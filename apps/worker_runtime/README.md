@@ -59,6 +59,7 @@ em++ -Oz -DNDEBUG -fno-exceptions -fno-rtti \
   -sSTACK_SIZE=131072 -sEXPORTED_FUNCTIONS=_alloc,_invoke \
   -Wl,--strip-all,--wrap=__wasi_fd_close,--wrap=__wasi_environ_sizes_get,--wrap=__wasi_environ_get \
   -o /tmp/livefire-physics-room.wasm
+dart ../game_gateway/tool/build.dart
 node tests/room-player.mjs /tmp/livefire-physics-room.wasm
 ```
 

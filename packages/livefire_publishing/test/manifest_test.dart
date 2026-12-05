@@ -5,6 +5,25 @@ import 'dart:typed_data';
 import 'package:test/test.dart';
 
 void main() {
+  test('asset grants use the existing canonical order and key', () {
+    final cid = fileCid(utf8.encode('example!'));
+    final plan = [
+      {'size': 8, 'cid': cid, 'path': 'textures/z.png'},
+      {'path': 'textures/A.png', 'cid': cid, 'size': 8},
+    ];
+    expect(
+      assetPlanKey('did:web:studio.example.com', plan),
+      '6d4043502e7594dedc1df6366174ef4fb1d0637b45fa39851d0b7c43c2942b5c',
+    );
+    expect(
+      () => assetPlan([
+        ...plan,
+        {'path': 'copy.png', 'cid': cid, 'size': 7},
+      ]),
+      throwsFormatException,
+    );
+  });
+
   test(
     'release digest agrees with the gateway for split releases and sorted capabilities',
     () {

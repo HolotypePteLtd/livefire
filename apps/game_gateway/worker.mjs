@@ -23,7 +23,7 @@ import {
   manifestKey,
   maxManifest,
   pathOK,
-  recordCid,
+  validRecordCid,
 } from "./manifest.mjs";
 
 const mime = {
@@ -87,7 +87,7 @@ async function record(transport, pds, did, kind, key) {
   );
   if (
     result.uri !== "at://" + did + "/" + kind + "/" + key ||
-    !recordCid.test(result.cid) ||
+    !validRecordCid(result.cid) ||
     result.value?.$type !== kind
   )
     throw Error("Unexpected record.");
@@ -207,7 +207,7 @@ export default {
       else if (kind === "g") {
         const listing = await record(transport, pds, did, catalog, key),
           build = listing?.value.build;
-        if (!build || !recordCid.test(build.cid)) return unavailable(404);
+        if (!build || !validRecordCid(build.cid)) return unavailable(404);
         const prefix = "at://" + did + "/" + collection + "/";
         if (typeof build.uri !== "string" || !build.uri.startsWith(prefix))
           return unavailable(404);
@@ -363,7 +363,7 @@ export default {
               ? "g/" + did + "/" + instance.split("/")[0]
               : null,
           actionRecord: async (ref) => {
-            if (!ref || !recordCid.test(ref.cid) || typeof ref.uri !== "string")
+            if (!ref || !validRecordCid(ref.cid) || typeof ref.uri !== "string")
               return null;
             const parts =
               /^at:\/\/([^/]+)\/(sg\.com\.holotype\.game\.action)\/([a-zA-Z0-9._~:-]{1,120})$/.exec(

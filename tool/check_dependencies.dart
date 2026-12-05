@@ -15,9 +15,9 @@
 /// - `livefire_publishing` is standalone and browser-safe;
 /// - `livefire_server` depends on `livefire` and `livefire_publishing`;
 /// - `livefire_node` depends on no Livefire package except
-///   `livefire_server`;
+///   `livefire_server`; the native physics adapter is optional;
 /// - the deprecated shims (`protocol`, `client`, `server_sdk`,
-///   `rooms_node`, `physics_react3d`, `rooms_atproto`) point only
+///   `rooms_node`, `rooms_atproto`) point only
 ///   forward at their replacement.
 ///
 /// Run from the repo root: `dart tool/check_dependencies.dart`.
@@ -31,6 +31,7 @@ const livefirePackages = {
   'livefire': [],
   'livefire_publishing': [],
   'livefire_server': ['livefire', 'livefire_publishing'],
+  'physics_react3d': ['livefire_server'],
 };
 
 /// Shim directory → the Livefire package it may depend on.
@@ -39,7 +40,6 @@ const shims = {
   'client': 'livefire',
   'server_sdk': 'livefire_server',
   'node': 'livefire_node',
-  'physics_react3d': 'livefire_node',
   'atproto_identity': 'livefire',
 };
 
@@ -47,6 +47,7 @@ const applications = {
   'apps/cli': ['livefire', 'livefire_publishing'],
   'apps/publisher': ['livefire', 'livefire_publishing'],
   'apps/livefire_node': ['livefire_server'],
+  'apps/game_gateway': ['livefire_publishing'],
 };
 
 final problems = <String>[];
@@ -55,6 +56,7 @@ void main() {
   final livefireNames = {
     ...livefirePackages.keys,
     'livefire_cli',
+    'livefire_game_gateway',
     'livefire_node',
     'games_hub_example',
   };
@@ -70,6 +72,10 @@ void main() {
       continue;
     }
     final deps = _dependencies(pubspec.path);
+    if (entry.key != 'packages/physics_react3d' &&
+        deps.contains('reactphysics3d_dart')) {
+      problems.add('${entry.key} depends on the optional native physics engine');
+    }
     final allowed = entry.value.toSet();
     final missing = allowed.difference(deps.toSet());
     if (missing.isNotEmpty) {
