@@ -128,7 +128,14 @@ export default {
       target.search = u.search;
       return fetch(target, { redirect: "error" });
     }
-    if (u.pathname === "/player.js") return env.PLAYER_ASSETS.fetch(request);
+    if (["/player.js", "/player-frame.js"].includes(u.pathname)) {
+      const file = await env.PLAYER_ASSETS.fetch(request);
+      if (u.pathname === "/player.js") return file;
+      const headers = new Headers(file.headers);
+      headers.set("Access-Control-Allow-Origin", "*");
+      headers.set("Cross-Origin-Resource-Policy", "cross-origin");
+      return new Response(file.body, { status: file.status, headers });
+    }
     const match =
       /^\/([gb])\/([a-z2-7]{24}|did:web:[a-z0-9.-]{1,253})\/([a-z2-7]{13}|[0-9a-f]{32})\/(.*)$/.exec(
         u.pathname,

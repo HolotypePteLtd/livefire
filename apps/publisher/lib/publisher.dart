@@ -18,7 +18,9 @@ import 'package:livefire_publishing/livefire_publishing.dart';
 import 'package:livefire/livefire.dart';
 import 'package:web/web.dart' as web;
 
+import 'account.dart';
 import 'browser_transport.dart';
+import 'editor.dart';
 import 'release_page.dart';
 
 GuestPlayerSession? _session;
@@ -41,7 +43,7 @@ ReleasePublisher _releases() => ReleasePublisher(
   assetDid: _assetDid,
   client: _publicClient,
 );
-ReleasePage? _releasePage;
+final _releasePage = ReleasePage(_gateway, _publicClient, _releases);
 HubCredentials? _delegated;
 
 /// The node this page talks to: `?node=<origin>`, else the page's own.
@@ -246,46 +248,36 @@ void main() {
     ).toString().toJS).toJS,
   );
   api.setProperty(
-    'bindUpload'.toJS,
-    ((JSObject hooks) {
-      (_releasePage ??= ReleasePage(
-        _gateway,
-        _publicClient,
-        _releases,
-      )).bind(DraftHooks(hooks));
-    }).toJS,
-  );
-  api.setProperty(
     'downloadRelease'.toJS,
     ((JSString payload) => (() async {
-      await (_releasePage ??= ReleasePage(
-        _gateway,
-        _publicClient,
-        _releases,
-      )).download(payload.toDart);
+      await _releasePage.download(payload.toDart);
       return '{}'.toJS;
     })().toJS).toJS,
   );
   api.setProperty(
     'useRepository'.toJS,
     ((JSString did, JSString origin, JSFunction fetch) {
-      final target = Uri.parse(origin.toDart);
-      _session = null;
-      _delegated = HubCredentials.delegated(did: did.toDart, pdsUrl: target);
-      _repositoryClient = RepositoryBrowserClient(target, fetch);
-      _publisher = HubPublisher(client: _repositoryClient);
+      _useRepository(did.toDart, Uri.parse(origin.toDart), (
+        url,
+        method,
+        type,
+        bytes,
+      ) {
+        final response =
+            fetch.callAsFunction(
+                  null,
+                  url.toString().toJS,
+                  method.toJS,
+                  type.toJS,
+                  bytes,
+                )
+                as JSPromise<web.Response>;
+        return response.toDart;
+      });
     }).toJS,
   );
   api.setProperty('newKey'.toJS, (() => tid().toJS).toJS);
-  api.setProperty(
-    'signOut'.toJS,
-    (() {
-      _session = null;
-      _delegated = null;
-      _repositoryClient = _publicClient;
-      _publisher = HubPublisher(client: _repositoryClient);
-    }).toJS,
-  );
+  api.setProperty('signOut'.toJS, _clearRepository.toJS);
   // The isolated hub gauntlet creates disposable accounts directly.
   if (_localPreview &&
       const {'127.0.0.1', 'localhost', '::1'}.contains(_node.host)) {
@@ -316,4 +308,34 @@ void main() {
   api.setProperty('state'.toJS, (() => _state().toJS).toJS);
   globalContext['hub'] = api;
   web.document.dispatchEvent(web.CustomEvent('hub-ready'));
+  PublisherAccounts(
+    useRepository: (who, fetch) =>
+        _useRepository(who.did, Uri.parse(who.pds.origin), fetch),
+    clearRepository: _clearRepository,
+    onSignedIn: (account) => PublisherEditor(
+      account: account,
+      node: _node,
+      gateway: _gateway,
+      releasePage: _releasePage,
+      repository: () => _releases().repo,
+      publish: (draft) async =>
+          object(jsonDecode((await publish(jsonEncode(draft))).toDart)),
+      unpublish: (draft) async =>
+          object(jsonDecode((await unpublish(jsonEncode(draft))).toDart)),
+    ).mount(),
+  ).mount();
+}
+
+void _useRepository(String did, Uri target, AuthorizedFetch fetch) {
+  _session = null;
+  _delegated = HubCredentials.delegated(did: did, pdsUrl: target);
+  _repositoryClient = RepositoryBrowserClient(target, fetch);
+  _publisher = HubPublisher(client: _repositoryClient);
+}
+
+void _clearRepository() {
+  _session = null;
+  _delegated = null;
+  _repositoryClient = _publicClient;
+  _publisher = HubPublisher(client: _repositoryClient);
 }

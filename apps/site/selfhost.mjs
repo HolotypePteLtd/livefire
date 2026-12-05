@@ -7,7 +7,7 @@ import { pipeline } from "node:stream/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { publicFetch } from "../game_gateway/public-fetch.mjs";
-import { onRequest as games } from "./functions/api/games/[[path]].js";
+import { games } from "./lib/pages.mjs";
 import { handleAuth } from "./lib/publisher-auth.mjs";
 import { handleHandoff } from "./lib/agent-handoff.mjs";
 import { directoryPage } from "./lib/federated-directory.mjs";

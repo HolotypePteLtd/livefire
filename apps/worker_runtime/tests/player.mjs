@@ -2,6 +2,8 @@ import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import gateway from "../../game_gateway/worker.mjs";
@@ -22,9 +24,8 @@ const py = spawn(
     stdio: ["ignore", "pipe", "inherit"],
   },
 );
-let browser;
+let browser, gatewayServer;
 try {
-  browser = await chromium.launch({ channel: "chrome", headless: true });
   const { value: line } = await createInterface({ input: py.stdout })
     [Symbol.asyncIterator]()
     .next();
@@ -33,8 +34,6 @@ try {
   const native = globalThis.fetch;
   const did = "did:web:studio.example.com",
     tid = "al5sejmco4lf3",
-    origin = "https://gateway.example.com";
-  const stable = gameURL("g", did, tid, origin),
     cid = "bafyreic3rhyxb4pi5blapt37o4s5iefcyoqpe7g6qiulbzdmrvt5rumzua";
   const testHtml = Buffer.from(
     '<!doctype html><title>Worker fixture</title><button id="run">Invoke</button><output></output><script>run.onclick=async()=>{try{document.querySelector("output").textContent=JSON.stringify(await livefire.invoke("compute",{}, {requestId:"browser-00000000001"}))}catch(e){document.querySelector("output").textContent=e.status+" "+e.message}}</script>',
@@ -74,10 +73,10 @@ try {
     WORKER_EXECUTOR_TOKEN: "t".repeat(40),
     WORKER_SESSION_KEY: "s".repeat(40),
     PLAYER_ASSETS: {
-      fetch: async () =>
+      fetch: async (request) =>
         new Response(
           await readFile(
-            new URL("../../game_gateway/public/player.js", import.meta.url),
+            new URL("../../game_gateway/public" + new URL(request.url).pathname, import.meta.url),
           ),
           { headers: { "Content-Type": "application/javascript" } },
         ),
@@ -126,33 +125,38 @@ try {
       });
     return Response.json({ uri: buildUri, cid, value });
   };
+  // Use a loopback server so the opaque frame can load the compiled script.
+  gatewayServer = createServer(async (req, reply) => {
+    try {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const origin = "http://127.0.0.1:" + gatewayServer.address().port;
+      const response = await gateway.fetch(
+        new Request(new URL(req.url, origin), {
+          method: req.method,
+          headers: req.headers,
+          ...(chunks.length ? { body: Buffer.concat(chunks) } : {}),
+        }),
+        env,
+      );
+      const headers = Object.fromEntries(response.headers);
+      if (response.headers.has("set-cookie"))
+        headers["set-cookie"] = response.headers.getSetCookie();
+      reply.writeHead(response.status, headers);
+      reply.end(Buffer.from(await response.arrayBuffer()));
+    } catch (error) {
+      console.error(error);
+      reply.destroy();
+    }
+  }).listen(0, "127.0.0.1");
+  await once(gatewayServer, "listening");
+  const origin = "http://127.0.0.1:" + gatewayServer.address().port;
+  const stable = gameURL("g", did, tid, origin);
+  browser = await chromium.launch({ channel: "chrome", headless: true });
   const context = await browser.newContext();
-  await context.route("**/*", async (route) => {
-    const r = route.request(),
-      u = new URL(r.url());
-    if (u.hostname === "auth.example.com")
-      return route.fulfill({
-        body: "Authorized fixture",
-        contentType: "text/plain",
-      });
-    const headers = await r.allHeaders();
-    const res = await gateway.fetch(
-      new Request(u, {
-        method: r.method(),
-        headers,
-        body: r.postDataBuffer() ?? undefined,
-      }),
-      env,
-    );
-    const h = Object.fromEntries(res.headers);
-    if (res.headers.getSetCookie().length)
-      h["set-cookie"] = res.headers.getSetCookie().join("\n");
-    await route.fulfill({
-      status: res.status,
-      headers: h,
-      body: Buffer.from(await res.arrayBuffer()),
-    });
-  });
+  await context.route("https://auth.example.com/**", (route) =>
+    route.fulfill({ body: "Authorized fixture", contentType: "text/plain" }),
+  );
   const page = await context.newPage();
   page.on("pageerror", (err) => console.error("page:", err.message));
   await page.goto(stable);
@@ -200,4 +204,6 @@ try {
 } finally {
   py.kill();
   await browser?.close();
+  gatewayServer?.closeAllConnections();
+  gatewayServer?.close();
 }

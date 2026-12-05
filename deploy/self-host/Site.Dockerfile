@@ -11,11 +11,14 @@ WORKDIR /src/apps/site
 COPY apps/site/package*.json ./
 RUN npm ci
 COPY docs /src/docs
+COPY tool/compile_js.dart /src/tool/
 COPY packages /src/packages
 COPY apps/site ./
 COPY apps/publisher /src/apps/publisher
 COPY apps/game_gateway/pubspec.* /src/apps/game_gateway/
 COPY apps/game_gateway/tool /src/apps/game_gateway/tool
+COPY apps/game_gateway/lib /src/apps/game_gateway/lib
+COPY apps/game_gateway/web /src/apps/game_gateway/web
 ARG PUBLISHER_ORIGIN
 ARG GAME_ORIGIN
 ARG ASSET_NODE_ORIGIN
@@ -30,7 +33,7 @@ COPY --from=build /src/apps/game_gateway/build/release_rules.mjs apps/game_gatew
 COPY apps/site/selfhost.mjs apps/site/
 COPY apps/site/package.json apps/site/
 COPY apps/site/lib apps/site/lib/
-COPY apps/site/functions apps/site/functions/
+COPY --from=build /src/apps/site/build/pages.mjs apps/site/build/
 COPY apps/site/migrations apps/site/migrations/
 COPY apps/game_gateway/hosting-config.mjs apps/game_gateway/identity.mjs \
     apps/game_gateway/manifest.mjs apps/game_gateway/public-fetch.mjs apps/game_gateway/

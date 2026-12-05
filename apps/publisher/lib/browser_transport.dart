@@ -27,11 +27,19 @@ class ReleaseBrowserClient extends http.BaseClient {
   }
 }
 
+typedef AuthorizedFetch =
+    Future<web.Response> Function(
+      Uri destination,
+      String method,
+      String contentType,
+      JSUint8Array bytes,
+    );
+
 /// Delegates AT Protocol authorization to the active browser account adapter.
 class RepositoryBrowserClient extends http.BaseClient {
   RepositoryBrowserClient(this.origin, this.fetch);
   final Uri origin;
-  final JSFunction fetch;
+  final AuthorizedFetch fetch;
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     if (request.url.origin != origin.origin ||
@@ -39,16 +47,13 @@ class RepositoryBrowserClient extends http.BaseClient {
       throw StateError('Unexpected publishing destination.');
     }
     final bytes = await request.finalize().toBytes();
-    final result =
-        fetch.callAsFunction(
-              null,
-              request.url.toString().toJS,
-              request.method.toJS,
-              (request.headers['content-type'] ?? '').toJS,
-              bytes.toJS,
-            )
-            as JSPromise<web.Response>;
-    return _response(await result.toDart);
+    final reply = await fetch(
+      request.url,
+      request.method,
+      request.headers['content-type'] ?? '',
+      bytes.toJS,
+    );
+    return _response(reply);
   }
 }
 

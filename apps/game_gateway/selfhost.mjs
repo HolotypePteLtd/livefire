@@ -65,7 +65,10 @@ export function createHost(settings, transport = publicFetch) {
       };
     },
   };
-  const player = readFileSync(new URL("./public/player.js", import.meta.url));
+  const playerAssets = new Map(["/player.js", "/player-frame.js"].map((path) => [
+    path,
+    readFileSync(new URL("./public" + path, import.meta.url)),
+  ]));
   const rooms = {
     idFromName: (id) => id,
     get(id) {
@@ -116,7 +119,7 @@ export function createHost(settings, transport = publicFetch) {
     GAME_ROOMS: rooms,
     PLAYER_ASSETS: {
       fetch: (request) =>
-        new Response(request.method === "HEAD" ? null : player, {
+        new Response(request.method === "HEAD" ? null : playerAssets.get(new URL(request.url).pathname), {
           headers: {
             "Content-Type": "text/javascript",
             "X-Content-Type-Options": "nosniff",

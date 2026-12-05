@@ -133,6 +133,6 @@ moves.
 
 - Docs pages: `src/content/docs/docs/*.md(x)` (the nested `docs/` directory
   is what puts them under `/docs/…`).
-- Player directory: `src/pages/index.astro`, `functions/index.js`, and `lib/game-directory.mjs`. Developer home: `src/pages/developers/index.astro`.
+- Player directory: `src/pages/index.astro`, `tool/pages.dart`, and `lib/game-directory.mjs`. Developer home: `src/pages/developers/index.astro`.
 - Agent specs: `public/spec/*` (committed; validated at build time).
 - Docs config: `astro.config.mjs`.

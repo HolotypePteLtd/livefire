@@ -129,6 +129,8 @@ def main():
         meta.write_text(json.dumps(public, indent=2) + "\n")
     shutil.copy2(PACKAGE.parents[1] / "docs/worker-abi.md", dest / "worker-guide.md")
     for obsolete in (
+        "account.js",
+        "editor.js",
         "hosting-config.mjs",
         "manifest.mjs",
         "upload.mjs",

@@ -188,9 +188,6 @@ try {
         throw Error("Unexpected upstream: " + url.hostname);
     }
   };
-  const playerJs = await readFile(
-    new URL("../../game_gateway/public/player.js", import.meta.url),
-  );
   const env = {
     WORKER_ROOM_URL: "https://rooms.example.com",
     WORKER_EXECUTOR_URL: "https://executor.example.com",
@@ -198,10 +195,10 @@ try {
     WORKER_EXECUTOR_TOKEN: token,
     WORKER_SESSION_KEY: "s".repeat(40),
     PLAYER_ASSETS: {
-      fetch: () =>
-        new Response(playerJs, {
-          headers: { "Content-Type": "text/javascript" },
-        }),
+      fetch: async (request) =>
+        new Response(await readFile(
+          new URL("../../game_gateway/public" + new URL(request.url).pathname, import.meta.url),
+        ), { headers: { "Content-Type": "text/javascript" } }),
     },
   };
   let origin;
@@ -263,8 +260,19 @@ try {
     const page = await context.newPage();
     await page.goto(stable);
     await page.frameLocator("iframe").getByText("Room fixture").waitFor();
-    const frame = page.frames().find((frame) => frame.parentFrame());
-    if (checkSignedOut)
+    let frame = page.frames().find((frame) => frame.parentFrame());
+    if (checkSignedOut) {
+      await frame.evaluate(() => localStorage.setItem("fixture", "saved"));
+      await page.waitForFunction(() => {
+        const entries = localStorage.getItem("livefire.game:" + location.pathname);
+        return entries?.includes('"fixture","saved"');
+      });
+      await page.reload();
+      await page.frameLocator("iframe").getByText("Room fixture").waitFor();
+      frame = page.frames().find((frame) => frame.parentFrame());
+      assert.equal(await frame.evaluate(() => localStorage.getItem("fixture")), "saved");
+      await frame.evaluate(() => localStorage.removeItem("fixture"));
+      assert.equal(await frame.evaluate(() => localStorage.getItem("fixture")), null);
       assert.equal(
         await frame.evaluate(async () => {
           try {
@@ -275,6 +283,7 @@ try {
         }),
         401,
       );
+    }
     await page.getByText("Player account", { exact: true }).click();
     await page.getByLabel("AT Protocol handle").fill(handle);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();

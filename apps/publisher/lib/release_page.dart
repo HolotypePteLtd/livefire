@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
-import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -12,13 +11,13 @@ import 'package:web/web.dart' as web;
 @JS('WebAssembly.validate')
 external bool _validWasm(JSUint8Array module);
 
-extension type DraftHooks(JSObject _) implements JSObject {
-  external JSPromise<JSObject> authorize(JSString? owner);
-  external JSObject lockDraft();
-  external void begin(JSString did);
-  external bool active(JSObject original);
-  external void finish(JSObject release);
-  external void done();
+abstract interface class DraftHooks {
+  String authorize(String? owner);
+  Json lockDraft();
+  void begin(String did);
+  bool active(Json original);
+  void finish(Json release);
+  void done();
 }
 
 class ReleasePage {
@@ -112,34 +111,19 @@ class ReleasePage {
       Future<void> send() async {
         try {
           final draft = hooks.lockDraft();
-          final who = await hooks
-              .authorize(draft.getProperty<JSString?>('owner'.toJS))
-              .toDart;
-          final did = who.getProperty<JSString>('did'.toJS);
-          if (!who.getProperty<JSBoolean>('canWritePds'.toJS).toDart) {
-            throw const PublishingException(
-              'Repository access is unavailable.',
-            );
-          }
+          final did = hooks.authorize(draft['owner'] as String?);
           hooks.begin(did);
           final live = publisher();
-          if (live.repo.did != did.toDart) {
+          if (live.repo.did != did) {
             throw const PublishingException('The publisher account changed.');
           }
-          final key = draft.getProperty<JSString>('key'.toJS).toDart;
+          final key = draft['key'] as String;
           final previous =
-              draft.getProperty<JSObject?>('hosted'.toJS) ??
-              draft.getProperty<JSObject?>('publishedBuild'.toJS);
-          final ref = previous?.getProperty<JSObject?>('ref'.toJS);
+              (draft['hosted'] ?? draft['publishedBuild']) as Json?;
           final release = await live.preview(
             build.withEntry(entry.value),
             key,
-            ref == null
-                ? null
-                : {
-                    'uri': ref.getProperty<JSString>('uri'.toJS).toDart,
-                    'cid': ref.getProperty<JSString>('cid'.toJS).toDart,
-                  },
+            previous?['ref'] as Json?,
             (note) => summary.textContent = note,
           );
           if (!hooks.active(draft)) {
@@ -147,16 +131,13 @@ class ReleasePage {
               'Reopen the original draft before attaching this build.',
             );
           }
-          hooks.finish(
-            {
-                  'key': release['release'],
-                  'hasWorker': build.worker != null,
-                  'ref': release['ref'],
-                  'preview': release['preview'],
-                  'url': release['playUrl'],
-                }.jsify()
-                as JSObject,
-          );
+          hooks.finish({
+            'key': release['release'],
+            'hasWorker': build.worker != null,
+            'ref': release['ref'],
+            'preview': release['preview'],
+            'url': release['playUrl'],
+          });
           summary.textContent =
               'Build uploaded. Open the preview before publishing.';
         } catch (error) {

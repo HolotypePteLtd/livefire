@@ -11,3 +11,6 @@ public/demo/
 
 # Generated at build time by scripts/build-world-demo.mjs (compiled from worlddemo/).
 public/worlddemo/
+
+# Pages entry points generated from the Dart route handlers.
+functions/

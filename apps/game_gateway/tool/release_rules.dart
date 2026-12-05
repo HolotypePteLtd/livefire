@@ -3,7 +3,7 @@ import 'dart:js_interop';
 
 import 'package:livefire_publishing/livefire_publishing.dart' as publishing;
 
-@JS('__livefireReleaseRules')
+@JS('__livefireModule')
 external set _moduleExports(JSObject value);
 
 @JSExport()

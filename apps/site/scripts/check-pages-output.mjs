@@ -32,8 +32,6 @@ for (const name of readdirSync(new URL("agents/", site))) {
 const publisher = new URL("publish/", site);
 if (existsSync(publisher)) {
   const files = new Set([
-    "account.js",
-    "editor.js",
     "index.html",
     "oauth-client.json",
     "oauth.mjs",

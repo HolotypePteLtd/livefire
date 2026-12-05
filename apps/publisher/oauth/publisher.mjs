@@ -1,24 +1,34 @@
 import { BrowserOAuthClient } from "@atproto/oauth-client-browser";
-const response = await fetch(new URL("./oauth-client.json", import.meta.url), {
-  redirect: "error",
-});
-if (!response.ok) throw Error("Publisher OAuth metadata is unavailable.");
-const metadata = await response.json();
-const scope = window.hub.publisherScope;
-if (metadata.scope !== scope)
-  throw Error("The publisher OAuth permissions need to match the Livefire SDK.");
-const client = new BrowserOAuthClient({
-  clientMetadata: metadata,
-  handleResolver: LIVEFIRE_HANDLE_RESOLVER,
-  responseMode: "query",
-});
-export function connect(handle, idea) {
+let configuration;
+function oauth() {
+  return (configuration ??= (async () => {
+    const response = await fetch(new URL("./oauth-client.json", import.meta.url), {
+      redirect: "error",
+    });
+    if (!response.ok) throw Error("Publisher OAuth metadata is unavailable.");
+    const metadata = await response.json();
+    const scope = window.hub.publisherScope;
+    if (metadata.scope !== scope)
+      throw Error("The publisher OAuth permissions need to match the Livefire SDK.");
+    return {
+      scope,
+      client: new BrowserOAuthClient({
+        clientMetadata: metadata,
+        handleResolver: LIVEFIRE_HANDLE_RESOLVER,
+        responseMode: "query",
+      }),
+    };
+  })());
+}
+export async function connect(handle, idea) {
+  const { client, scope } = await oauth();
   return client.signInRedirect(handle.trim().replace(/^@/, ""), {
     scope,
     state: idea ? "idea" : "listing",
   });
 }
 export async function resume() {
+  const { client, scope } = await oauth();
   const result = await client.init();
   if (!result) return null;
   const { session, state } = result;
@@ -45,3 +55,5 @@ export async function resume() {
     fetch: (path, options) => session.fetchHandler(path, options),
   };
 }
+
+globalThis.livefirePublisherOAuth = { connect, resume };

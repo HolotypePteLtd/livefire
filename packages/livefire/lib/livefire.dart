@@ -17,3 +17,4 @@ export 'src/room_client.dart';
 export 'src/websocket.dart';
 
 export 'src/facade/livefire_facade.dart';
+export 'src/identity/es256.dart' show Es256KeyPair;

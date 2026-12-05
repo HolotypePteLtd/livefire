@@ -6,6 +6,7 @@ assert.equal(base.hostname, "127.0.0.1");
 const did = "did:plc:abcdefghijklmnopqrstuvwx",
   collection = "sg.com.holotype.game.catalog";
 (async () => {
+  const { fileCid } = await import("../../game_gateway/manifest.mjs");
   const browser = await chromium.launch({
     channel: process.env.CHROME_CHANNEL || "chrome",
   });
@@ -28,6 +29,11 @@ const did = "did:plc:abcdefghijklmnopqrstuvwx",
     const fixture = async (route) => {
       const u = new URL(route.request().url()),
         path = u.pathname;
+      if (path === "/.well-known/livefire-hosting")
+        return route.fulfill({
+          headers: { "access-control-allow-origin": base.origin },
+          json: { service: "livefire-game-gateway", services: [] },
+        });
       if (u.origin !== base.origin) return route.abort();
       const send = (json, status = 200) => route.fulfill({ json, status });
       if (path === "/v1/games")
@@ -98,12 +104,13 @@ const did = "did:plc:abcdefghijklmnopqrstuvwx",
         );
         if (path.endsWith(".uploadBlob")) {
           blobWrites++;
+          const bytes = route.request().postDataBuffer();
           return send({
             blob: {
               $type: "blob",
-              ref: { $link: "bafkrei" + "a".repeat(52) },
+              ref: { $link: await fileCid(bytes) },
               mimeType: "image/png",
-              size: route.request().postDataBuffer().length,
+              size: bytes.length,
             },
           });
         }
@@ -132,7 +139,7 @@ const did = "did:plc:abcdefghijklmnopqrstuvwx",
         writes++;
         record = {
           uri: "at://" + did + "/" + collection + "/" + body.rkey,
-          cid: "test-revision-" + writes,
+          cid: "bafyre" + "i" + "a".repeat(50) + "abcdefghijklmnopqrstuvwxyz"[writes] + "a",
           value: body.record,
         };
         return send({ uri: record.uri, cid: record.cid });
@@ -162,16 +169,6 @@ const did = "did:plc:abcdefghijklmnopqrstuvwx",
       assert.ok(await page.locator("#name").isHidden());
       assert.ok(await page.locator("#listingPreview").isHidden());
       assert.ok(await page.locator("#buildFolder").isHidden());
-      assert.equal(
-        await page.evaluate(() =>
-          performance
-            .getEntriesByType("resource")
-            .some((entry) =>
-              new URL(entry.name).pathname.endsWith("/editor.js"),
-            ),
-        ),
-        false,
-      );
     }
     async function signInWithEmail(page) {
       await atSignIn(page);

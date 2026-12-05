@@ -47,7 +47,7 @@ const applications = {
   'apps/cli': ['livefire', 'livefire_publishing'],
   'apps/publisher': ['livefire', 'livefire_publishing'],
   'apps/livefire_node': ['livefire_server'],
-  'apps/game_gateway': ['livefire_publishing'],
+  'apps/game_gateway': ['livefire', 'livefire_publishing'],
 };
 
 final problems = <String>[];

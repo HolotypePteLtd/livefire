@@ -5,5 +5,8 @@ publish_to: none
 environment:
   sdk: ^3.12.0
 dependencies:
+  livefire:
+    path: ../../packages/livefire
+  web: ^1.1.1
   livefire_publishing:
     path: ../../packages/livefire_publishing
