@@ -1,0 +1,13 @@
+name = "my-livefire"
+pages_build_output_dir = "./dist"
+compatibility_date = "2026-10-01"
+
+[[d1_databases]]
+binding = "PUBLISHERS"
+database_name = "livefire-publishers"
+database_id = "00000000-0000-0000-0000-000000000000"
+
+[vars]
+ASSET_NODE_ORIGIN = "https://node.example.com"
+ASSET_PDS_ORIGIN = "https://pds.example.com"
+ASSET_DID = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa"

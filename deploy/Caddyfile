@@ -1,5 +1,6 @@
-# Set DOMAIN in the Compose environment to enable automatic HTTPS.
-# Caddy's reverse proxy upgrades WebSocket requests automatically.
+# TLS terminates here (Let's Encrypt auto; set DOMAIN, optionally
+# ACME_EMAIL, in the compose environment). WebSockets need no extra
+# directives — reverse_proxy upgrades them transparently.
 #
 # Routing split: the node keeps the API and play paths; the static docs
 # site (landing page, /docs/*, llms.txt, /spec/*) is served from the
@@ -29,7 +30,7 @@
 	}
 	handle {
 		# Clickjacking hardening: the site may only be framed by itself
-		# (the world-demo iframes are same-origin). Mirrors site/public/
+		# (the world-demo iframes are same-origin). Mirrors apps/site/public/
 		# _headers for the Cloudflare Pages deployment path.
 		header {
 			X-Frame-Options SAMEORIGIN

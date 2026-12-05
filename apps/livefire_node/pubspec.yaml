@@ -1,0 +1,22 @@
+name: livefire_node
+description: >-
+  The stock Livefire node for operators: CLI config, supervisor, the
+  rooms HTTP API and the WebSocket listener behind one port, with the
+  ReactPhysics3D movement backend wired (package:livefire_node/react3d.dart
+  re-exports it for direct embedders). Composes the services from
+  livefire_server; games co-hosting custom routes embed this package.
+version: 0.1.0
+homepage: https://github.com/HolotypePteLtd/livefire
+publish_to: none
+environment:
+  sdk: ^3.12.0
+dependencies:
+  livefire_server:
+    path: ../../packages/livefire_server
+  reactphysics3d_dart:
+    git:
+      url: https://github.com/nmfisher/reactphysics3d_dart.git
+      ref: aaa4d304eae647749f0dc108b76a10d1c2ec0db8
+dev_dependencies:
+  test: ^1.25.6
+  lints: ^6.0.0

@@ -1,9 +1,11 @@
-# Panel platform data on Supabase
+# Panel platform data on the shared Supabase stack
 
-Supabase can store panel admins, API keys, usage counters, audit entries,
-and device-account credentials. The node keeps room configurations and
-consumed join-token IDs in local SQLite. Connected players, chat, and live
-game state stay in memory. Public match records live on the player’s PDS.
+The node's **platform** half — panel admins, API keys (hash-only,
+scoped), usage counters, audit log — can live in the shared
+self-hosted Supabase stack (Kong + Postgres + PostgREST). The room
+**runtime** (rooms, peers, join tokens, creator tokens, profiles)
+always stays in the node's own SQLite file — the data plane never
+waits on Postgres.
 
 ## Persistence mode is automatic
 
@@ -15,10 +17,10 @@ game state stay in memory. Public match records live on the player’s PDS.
 | Admins | `adminDids` in `node.json` (read-only) | `panel_admins` table; seeded once from `adminDids`, then managed in the panel |
 | Admin management / audit log | not available | `/panel` (promote by DID or handle, revoke with guards, audit view) |
 | Bootstrap keys (`apiKeys` config) | seeded into SQLite, read-only rows | hashed in node memory only — never Postgres rows, never revocable there |
-| Room configuration and consumed join tokens | Local SQLite | Local SQLite |
-| Live game state and connected peers | Room memory | Room memory |
-| Device credentials and recovery public keys (when enabled) | Local SQLite | Postgres |
-| Public profile cache (when enabled) | Local SQLite | Local SQLite |
+| Room runtime | SQLite | SQLite (unchanged) |
+
+Behavior in SQLite mode is byte-for-byte the pre-Supabase behavior;
+self-hosters who do nothing notice nothing.
 
 ## Layout
 
@@ -28,7 +30,8 @@ game state stay in memory. Public match records live on the player’s PDS.
   anon, authenticated, public` + `GRANT EXECUTE TO service_role`
   (Supabase grants anon/authenticated by default on creation — a
   plain `REVOKE PUBLIC` is not enough), and the tables/sequences are
-  locked away from anon/authenticated outright.
+  locked away from anon/authenticated outright. Tables use the
+  `panel_` prefix because one Postgres serves several products.
 - `scripts/apply-migrations.sh` — applies them the stack way: psql
   INSIDE the `supabase-db` container as `supabase_admin`, files piped
   via stdin, `NOTIFY pgrst, 'reload schema'` at the end.
@@ -60,22 +63,32 @@ What is covered where:
   HTTP layer against a PostgREST stub: request shape (path, `apikey` +
   `Authorization` service-key headers, argument names), cache behavior
   (verify without RPCs, TTL refresh, post-write refresh),
-  quota authorization and counter writes, guard-code mapping.
-- `packages/atproto_server/test/panel_pg_test.dart` — the panel + control
+  never-block counter writes, guard-code mapping.
+- `packages/server_sdk/test/panel_pg_test.dart` — the panel + control
   plane end-to-end in Postgres mode (over the stub): admin management,
   scoped keys enforced at `/v1` (`403 key_room_limit`,
   `403 key_template_not_allowed`), audit rows on every mutation, and
   the SQLite-mode contrast.
 
-## Configure a deployment
+## Going live on the VPS
 
-1. Apply the migrations to your Supabase PostgreSQL container.
+1. Apply the migrations (from this directory, on the box):
 
    ```sh
-   SUPABASE_DB_CONTAINER=<database-container-name> ./scripts/apply-migrations.sh
+   ./scripts/apply-migrations.sh
+   # or explicitly:
+   docker exec -i supabase-db-ligq9ej0rfa4kh0kblcxejil \
+     psql -v ON_ERROR_STOP=1 -U supabase_admin -d postgres \
+     < migrations/0001_panel_platform.sql
+   docker exec -i supabase-db-ligq9ej0rfa4kh0kblcxejil \
+     psql -U supabase_admin -d postgres -c "NOTIFY pgrst, 'reload schema';"
    ```
 
-2. Set the node environment variables in your deployment:
+   Never point this at the other stack
+   (`…-qo04k84cwo0ww8wckk84sg0`) — that one is mixworld's.
+
+2. Give the node its env pair (Coolify: the application's
+   environment variables; placeholder here, real value in the panel):
 
    ```
    SUPABASE_URL=https://<kong-domain-of-the-stack>
@@ -104,7 +117,7 @@ curl -s "$SUPABASE_URL/rest/v1/rpc/panel_list_keys" \
 curl -s -o /dev/null -w '%{http_code}\n' \
   "$SUPABASE_URL/rest/v1/rpc/panel_list_keys" -H 'Content-Type: application/json' -d '{}'
 # the locks hold at the SQL level too
-docker exec -it "$SUPABASE_DB_CONTAINER" psql -U supabase_admin -d postgres \
+docker exec -it supabase-db-ligq9ej0rfa4kh0kblcxejil psql -U supabase_admin -d postgres \
   -c "select has_function_privilege('anon','panel_create_key(text,text,text,text,text,integer,text[])','execute') as anon_exec;"
 ```
 

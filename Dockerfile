@@ -20,8 +20,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 COPY packages ./packages
+COPY apps/livefire_node ./apps/livefire_node
 
-WORKDIR /app/packages/node
+WORKDIR /app/apps/livefire_node
 RUN dart pub get
 # AOT bundle: bin/node + lib/libreactphysics3d_dart.so, linked by the
 # package's own build hooks (keep the bundle layout intact in the runtime).

@@ -1,0 +1,31 @@
+{
+  "lexicon": 1,
+  "id": "sg.com.holotype.game.assetSet",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "required": [
+          "publisher",
+          "files"
+        ],
+        "properties": {
+          "publisher": {
+            "type": "string",
+            "format": "did"
+          },
+          "files": {
+            "type": "array",
+            "maxLength": 256,
+            "items": {
+              "type": "ref",
+              "ref": "sg.com.holotype.game.build#file"
+            }
+          }
+        }
+      }
+    }
+  }
+}

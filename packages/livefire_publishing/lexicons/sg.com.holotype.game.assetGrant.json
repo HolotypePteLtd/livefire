@@ -1,0 +1,34 @@
+{
+  "lexicon": 1,
+  "id": "sg.com.holotype.game.assetGrant",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "required": [
+          "tokenHash",
+          "planKey",
+          "expiresAt"
+        ],
+        "properties": {
+          "tokenHash": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "planKey": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    }
+  }
+}

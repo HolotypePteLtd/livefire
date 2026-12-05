@@ -1,0 +1,30 @@
+{
+  "name": "rooms-sdk-site",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "npm run gen && node scripts/prepare-public.mjs && astro dev",
+    "check": "astro check",
+    "gen": "node scripts/gen-agent-files.mjs",
+    "spec:check": "node scripts/check-spec.mjs",
+    "build": "node scripts/gen-agent-files.mjs && node scripts/check-spec.mjs && node scripts/prepare-public.mjs && astro build && node scripts/check-pages-output.mjs",
+    "preview": "astro preview",
+    "build:pages": "npm run build && python3 ../publisher/tool/build.py --output dist/publish && python3 scripts/build-agent.py && node scripts/check-pages-output.mjs && node scripts/build-pages-routes.mjs",
+    "deploy:cloudflare": "npm run build:pages && wrangler pages deploy --commit-dirty=true"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "0.36.3",
+    "astro": "5.18.2",
+    "three": "^0.180.0"
+  },
+  "engines": {
+    "node": ">=22.0.0 <27.0.0"
+  },
+  "volta": {
+    "node": "24.19.0"
+  }
+}

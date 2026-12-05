@@ -1,6 +1,7 @@
-export { Livefire, Openfire, Room } from './openfire.ts';
+export { Livefire, Openfire, Room } from './livefire.ts';
+export { admin } from './admin.ts';
+export { deviceAccount } from './identity.ts';
 export {
-  deviceAccount,
   generateRecoveryKeyPair,
   signRecoveryAssertion,
   openKeystore,
@@ -22,5 +23,5 @@ export type {
   Roster,
   GameState,
   StateDelta,
-} from './openfire.ts';
-export { SnapshotDecoder, applyDelta } from './openfire.ts';
+} from './livefire.ts';
+export { SnapshotDecoder, applyDelta } from './livefire.ts';

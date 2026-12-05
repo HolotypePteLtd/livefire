@@ -1,0 +1,8 @@
+[package]
+name = "livefire-rules-profile"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+wasmparser = { version = "=0.254.0", default-features = false, features = ["features", "std", "validate", "prefer-btree-collections"] }

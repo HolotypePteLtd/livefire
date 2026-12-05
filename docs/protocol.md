@@ -80,8 +80,10 @@ Chat, pings, roster, and moderation share the reliable control lane (`RoomSocial
 
 ## Packages
 
-- **`packages/protocol`** — `RoomHub`, `RoomAuthority`, codecs, social engine, in-memory & `BroadcastChannel` transports. Zero `dart:io` imports (compiles to JS/Wasm).
-- **`packages/client`** — `RoomClient`, interpolated `PlaybackClock`, and native/web WebSocket adapters.
-- **`packages/server_sdk`** — Native `RoomServer`, `RoomSupervisor`, `RoomsListener`, and platform authorities.
+- **`packages/livefire`** (engine entry `package:livefire/engine.dart`) — `RoomHub`, `RoomAuthority`, codecs, social engine, in-memory & `BroadcastChannel` transports. Zero unconditional `dart:io` imports (compiles to JS/Wasm).
+- **`packages/livefire`** (player barrel `package:livefire/livefire.dart`) — `RoomClient`, interpolated `PlaybackClock`, native/web WebSocket adapters, the `Livefire` facade, typed invites and the guest identity client.
+- **`packages/livefire_server`** — Native `RoomServer`, `RoomSupervisor`, `RoomsListener`, and platform authorities.
+
+The old package names (`protocol`, `client`, `server_sdk`, …) are deprecated re-export shims for these.
 
 See [`examples/counter`](https://github.com/HolotypePteLtd/livefire/tree/master/examples/counter) for a complete runnable join → chat → shared-state round trip.

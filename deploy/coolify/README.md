@@ -1,24 +1,10 @@
-# Deploy Livefire with Coolify and Traefik
+# Deploy a Livefire Node with Coolify
 
-The [Compose file](docker-compose.yml) runs the rooms node behind Coolify's
-Traefik proxy. Configure the node's domain in Coolify and route it to port
-`8787`. Traefik terminates TLS and forwards WebSocket traffic.
+Use the repository root as the build context and this directory’s
+`docker-compose.yml` as the Compose file. Configure a domain for the
+`rooms-node` service on container port 8787. Put the node config and OAuth
+JWK at the host paths in the Compose file. The SQLite data stays in
+the `rooms-data` volume.
 
-1. Copy [the example node config](../node.example.json) to the host at
-   `/opt/openfire/node.json`. Set `publicBaseUrl` to the public HTTPS
-   origin, generate a random `nodeSecret` and bootstrap API key, and set
-   `allowedOrigins` for your clients.
-2. If you enable AT Protocol OAuth, generate the private client key on the
-   host. Run `dart run tool/gen_client_jwks.dart /opt/openfire/oauth-client-jwks.json`
-   from `packages/node`. Remove the JWKS mount if OAuth is disabled.
-3. The container runs as UID `10001`. Give that UID ownership of the
-   configuration files you mount and set their permissions to `400`.
-4. Set the build context to the repository root and deploy the Compose
-   file. Set the exposed port to `"8787"` in Coolify.
-
-Keep the configuration and private keys on the host. The Compose file mounts
-them read-only. For the developer panel, set `adminDids` to the DIDs that
-should have access. With [Supabase persistence](../../supabase/README.md),
-apply the SQL migrations before starting the node and set the service
-credentials through your deployment's environment. Room creation with a
-panel-issued key requires a successful quota check from PostgreSQL.
+For a complete installation with the browser publisher, game gateway,
+PDS, and worker runtime, see [the self-hosting example](../self-host/README.md).

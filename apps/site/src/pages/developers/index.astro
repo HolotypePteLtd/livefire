@@ -1,0 +1,27 @@
+---
+import SitePage from '../../components/SitePage.astro';
+const guides = [
+  {name: 'Physics and movement', text: 'Define colliders, gravity, and spawn points. Players send inputs and the room server calculates movement.', link: '/docs/physics-rooms/', action: 'Set up a physics room'},
+  {name: 'Chat and moderation', text: 'Show who’s in the room, display messages, and give the host controls to kick, ban, or lock the room.', link: '/docs/multiplayer-server/#3-chat-and-the-player-list', action: 'Add room chat'},
+  {name: 'Shared state', text: 'Keep scores, ready checks, and lobby settings in sync. Choose which values a player or the room leader can change.', link: '/docs/shared-state-rooms/', action: 'Sync player state'},
+  {name: 'Accounts and identity', text: 'Let players join as guests or sign in with Bluesky. Use a stable player ID for profiles and moderation.', link: '/docs/accounts/', action: 'Set up player accounts'}
+];
+---
+<SitePage title="For developers" section="develop" description="Publish a web build, start a game from an idea, or add Livefire multiplayer, physics, chat, and player accounts.">
+  <div class="page-intro"><h1>For developers<span aria-hidden="true">.</span></h1><p>Bring a finished game or build Livefire into your next one.</p></div>
+  <div class="path-grid">
+    <section class="path publish-path"><h2>Publish on Livefire</h2>
+      <p>Sign in, upload the folder that runs your browser game, and try the preview. Publish when you’re ready to share the link.</p>
+      <p><a href="/docs/games-hub/">Read the publishing guide</a>.</p>
+      <div class="path-actions"><a class="button ink" href="/publish/">Open publisher</a><a href="/publish/?start=idea">Start from an idea</a></div>
+    </section>
+    <section class="path sdk-path"><h2>Add multiplayer</h2>
+      <p>A room is where players play together. Use the Livefire SDK to add rooms, chat, or shared game state.</p>
+      <div class="path-actions"><a class="button light" href="/docs/multiplayer-server/">Multiplayer quickstart</a></div>
+    </section>
+  </div>
+  <section class="tool-section"><h2>Choose a feature</h2><div class="tools">{guides.map(guide=><article><h3>{guide.name}</h3><p>{guide.text}</p><a href={guide.link}>{guide.action}</a></article>)}</div></section>
+  <section class="hosting-note"><h2>Livefire docs</h2><div>
+    <p><a href="/docs/">Learn how Livefire works</a> or open the <a href="/docs/detailed-guide/">detailed guide</a> for configuration, APIs, and self-hosting.</p>
+  </div></section>
+</SitePage>

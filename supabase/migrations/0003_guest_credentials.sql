@@ -9,7 +9,7 @@
 -- credential for later repo writes as the guest (createSession).
 --
 -- Same conventions as 0001/0002: camelCase wire rows, SECURITY
--- DEFINER, RPC locks (REVOKE anon/authenticated/
+-- DEFINER, restricted RPC grants (REVOKE anon/authenticated/
 -- PUBLIC, GRANT service_role; table locked too).
 
 create table if not exists public.guest_credentials (
@@ -20,7 +20,7 @@ create table if not exists public.guest_credentials (
 );
 
 comment on table public.guest_credentials is
-  'Livefire guest identity ladder: the generated app password per '
+  'Openfire guest identity ladder: the generated app password per '
   'device-account DID — the credential the node uses to write into '
   'the guest repo (createSession). Operator-held secret; see the '
   'trust note in the identity ladder docs.';
@@ -75,7 +75,7 @@ as $$
   where c.did = p_did;
 $$;
 
--- ---- RPC locks (as in 0001/0002) -------------
+-- ---- RPC locks -------------
 
 revoke execute on function
   public.panel_upsert_guest_credential(text, text, text)

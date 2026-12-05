@@ -1,18 +1,17 @@
 name: server_sdk
-description: Native-only dedicated room server SDK - WebSocket listener around the room hub, plus the platform relay authority.
+description: >-
+  DEPRECATED re-export shim for package:livefire_server/livefire_server.dart — exists only so in-repo
+  consumers (zombie_golf's world packages and the site demos) keep
+  compiling while they are re-pointed. Removed at the next announced
+  breaking release.
 version: 0.1.0
 homepage: https://github.com/HolotypePteLtd/livefire
 publish_to: none
 environment:
   sdk: ^3.12.0
 dependencies:
-  crypto: ^3.0.0
-  http: ^1.4.0
-  protocol:
-    path: ../protocol
-  sqlite3: ^2.4.0
+  livefire_server:
+    path: ../livefire_server
 dev_dependencies:
-  client:
-    path: ../client
   test: ^1.25.6
   lints: ^6.0.0

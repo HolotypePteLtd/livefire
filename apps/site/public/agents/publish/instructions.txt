@@ -1,0 +1,7 @@
+Use your harness workspace to prepare the public AT Protocol record described by the game developer. Put its JSON and files in a dedicated folder. Give the root object the declared collection as its "$type". A local blob anywhere in the record is represented by {"$file":"relative/file.png","mimeType":"image/png"}. Timestamps, geometry encodings, and payload fields follow the game's guide. Keep the prepared inputs for retries.
+
+Download https://publish.example.com/agents/publish/downloads.json. Choose the ZIP for the harness OS (darwin, linux, windows) and processor (arm64 or amd64). Resolve its file name relative to the manifest, verify the ZIP's SHA-256 against the manifest, then extract the standalone livefire-publish executable in a temporary tools directory.
+
+Run livefire-publish -check -record PATH -client CLIENT_URL, using the client URL in the release instructions. Show the player what you created. When ready, run the same command without -check. Add -handle HANDLE for a specific AT Protocol account; otherwise the browser opens Bluesky's account chooser. Keep the process running and show the player its approval link. The player signs in with their provider and approves in their browser.
+
+The tool uploads to the owner's PDS, creates the record, verifies the returned URI and CID, and requests revocation. Give the player both identifiers. On interruption reuse the same files, including the hidden edition intent. Keep the player's passwords, cookies, and tokens private.

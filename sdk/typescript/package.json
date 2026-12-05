@@ -1,14 +1,15 @@
 {
-  "name": "openfire-sdk",
+  "name": "livefire-sdk",
   "version": "0.1.0",
   "private": true,
-  "description": "TypeScript client SDK for Livefire rooms: join, server-decided state, commands, chat and resume over the documented JSON wire protocol.",
+  "description": "TypeScript client SDK for Livefire rooms: join, server-decided state, commands, chat and resume over the documented JSON wire protocol, with a separate livefire-sdk/admin import for game backends.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./admin": "./src/admin.ts"
   },
   "scripts": {
-    "typecheck": "../../site/node_modules/.bin/tsc -p tsconfig.json",
+    "typecheck": "../../apps/site/node_modules/.bin/tsc -p tsconfig.json",
     "test": "node --test test/codec.test.ts test/integration.test.ts",
     "test:unit": "node --test test/codec.test.ts"
   },

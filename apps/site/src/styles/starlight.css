@@ -1,0 +1,57 @@
+/* Keep Starlight's reader-selected light and dark themes. */
+:root[data-theme="light"] {
+  --sl-color-text-accent: #733610;
+  --sl-color-bg-nav: #faf9f6;
+}
+:root[data-theme="dark"] {
+  --sl-color-text-accent: #ffb97e;
+}
+a:focus-visible,
+button:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 3px;
+}
+
+/* World demo section (multiplayer-server): 3-frame grid that the
+ * orchestrator fills when the section scrolls into view; the frames
+ * themselves load their own styles (world.css). Layout goal: the slim
+ * server strip plus both side-by-side client views — and the section
+ * intro above them — fit on roughly one screen, no page scrolling. */
+.world-demo-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 1fr 1fr; /* clients side by side on desktop */
+  margin: 0.5rem 0 1rem;
+}
+
+/* Placeholder height until the frames spawn, so the grid scrolls into
+ * view as a visible block and the layout does not jump. */
+.world-demo-grid:empty {
+  min-height: 96px;
+}
+
+.world-demo-grid iframe {
+  width: 100%;
+  /* Viewport-capped so the section fits one screen on any display;
+   * each frame's three.js resize handler re-fixes camera aspect when
+   * this height changes. */
+  height: min(38vh, 280px);
+  border: 1px solid #242b3a;
+  border-radius: 10px;
+  background: #12151d;
+}
+
+.world-demo-grid iframe.world-server {
+  grid-column: 1 / -1;
+  /* Slim status strip: it only shows the label + tick line. */
+  height: 56px;
+}
+
+/* Stack the two client views only on narrow/mobile widths. */
+@media (max-width: 720px) {
+  .world-demo-grid {
+    grid-template-columns: 1fr;
+  }
+}

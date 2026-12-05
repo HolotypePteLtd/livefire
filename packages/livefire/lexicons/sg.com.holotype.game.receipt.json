@@ -1,0 +1,130 @@
+{
+  "lexicon": 1,
+  "id": "sg.com.holotype.game.receipt",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "required": [
+          "scope",
+          "release",
+          "moduleHash",
+          "sequence",
+          "referee",
+          "profile",
+          "match",
+          "action",
+          "actor",
+          "input",
+          "operation",
+          "stateHash",
+          "events",
+          "status",
+          "build",
+          "moduleCid",
+          "abi",
+          "kind",
+          "checkpoint"
+        ],
+        "properties": {
+          "scope": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "release": {
+            "type": "string",
+            "format": "cid"
+          },
+          "moduleHash": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "sequence": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "referee": {
+            "type": "string",
+            "format": "did"
+          },
+          "profile": {
+            "type": "string",
+            "knownValues": [
+              "integer-v1"
+            ]
+          },
+          "match": {
+            "type": "string",
+            "maxLength": 400
+          },
+          "action": {
+            "type": "ref",
+            "ref": "com.atproto.repo.strongRef"
+          },
+          "actor": {
+            "type": "string",
+            "format": "did"
+          },
+          "input": {
+            "type": "string",
+            "maxLength": 16384
+          },
+          "operation": {
+            "type": "string",
+            "maxLength": 48
+          },
+          "stateHash": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "events": {
+            "type": "string",
+            "maxLength": 16384
+          },
+          "status": {
+            "type": "string",
+            "knownValues": [
+              "active",
+              "paused",
+              "closed"
+            ]
+          },
+          "previous": {
+            "type": "string",
+            "format": "cid"
+          },
+          "previousReceipt": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "build": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "moduleCid": {
+            "type": "string",
+            "format": "cid"
+          },
+          "abi": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          },
+          "kind": {
+            "type": "string",
+            "knownValues": [
+              "create",
+              "transition"
+            ]
+          },
+          "checkpoint": {
+            "type": "string",
+            "maxLength": 16384
+          }
+        }
+      }
+    }
+  }
+}

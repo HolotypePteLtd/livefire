@@ -1,0 +1,24 @@
+---
+import SitePage from '../components/SitePage.astro';
+---
+<SitePage title="Play games" section="play" description="Find games to play on Livefire, or use Livefire to publish and build your own.">
+  <div class="page-intro">
+    <h1>Play games<span aria-hidden="true">.</span></h1>
+    <p>Explore games published by the Livefire community.</p>
+  </div>
+  <div data-directory>
+    <p class="notice" role="status">Getting the games…</p>
+  </div>
+  <section class="developer-callout" aria-labelledby="make">
+    <div><h2 id="make">Making a game?</h2><p>Publish your browser game or add multiplayer, physics, and chat to one you’re building.</p></div>
+    <a class="button outline" href="/developers/">Explore developer tools</a>
+  </section>
+</SitePage>
+<script>
+  import { renderDirectory } from '../../lib/game-directory.mjs';
+  // The static build also works when hosted outside Cloudflare Pages.
+  const directory = document.querySelector<HTMLElement>('[data-directory]');
+  if (directory && !directory.hasAttribute('data-rendered')) {
+    renderDirectory(new URL(location.href)).then(content => { directory.innerHTML = content; });
+  }
+</script>

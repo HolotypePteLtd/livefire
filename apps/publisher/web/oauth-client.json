@@ -1,0 +1,19 @@
+{
+  "client_id": "https://publish.example.com/publish/oauth-client.json",
+  "client_uri": "https://publish.example.com/publish/",
+  "client_name": "Livefire Publisher",
+  "application_type": "web",
+  "scope": "atproto repo:sg.com.holotype.game.catalog repo:sg.com.holotype.game.build?action=create blob:*/* repo:sg.com.holotype.game.assetGrant?action=create&action=delete",
+  "redirect_uris": [
+    "https://publish.example.com/publish/"
+  ],
+  "response_types": [
+    "code"
+  ],
+  "grant_types": [
+    "authorization_code",
+    "refresh_token"
+  ],
+  "token_endpoint_auth_method": "none",
+  "dpop_bound_access_tokens": true
+}

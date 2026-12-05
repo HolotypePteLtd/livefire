@@ -25,7 +25,7 @@ create table if not exists public.recovery_keys (
 );
 
 comment on table public.recovery_keys is
-  'Livefire guest identity ladder: the client-held recovery public key '
+  'Openfire guest identity ladder: the client-held recovery public key '
   'per device-account DID. App-level recovery only — the PDS-level '
   'rotation key stays with the node operator (see the trust note in the '
   'identity ladder docs).';
@@ -83,7 +83,7 @@ as $$
   where k.did = p_did;
 $$;
 
--- ---- RPC locks (as in 0001) ------------------
+-- ---- RPC locks ------------------
 
 revoke execute on function
   public.panel_register_recovery_key(text, text, jsonb, boolean)

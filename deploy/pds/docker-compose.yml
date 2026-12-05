@@ -1,19 +1,21 @@
-# Guest identity PDS for Livefire.
+# Guest-identity PDS for Livefire (dockercompose build pack on Coolify).
 #
 # Runs the reference atproto PDS (ghcr.io/bluesky-social/pds) so games can
 # create zero-signup guest accounts (the rooms-node /ident/* routes create
-# accounts here). Secrets come from your deployment environment via
+# accounts here). Secrets come from the Coolify environment store via
 # ${VAR} interpolation — never committed. The PLC rotation key governs the
 # identity layer for every guest account created on this PDS: back it up.
 #
 # Handle resolution: guest handles are subdomains of PDS_HOSTNAME
-# and need wildcard DNS and reverse-proxy routing for sign-in.
+# (anon-xxxx.pds.example.com) and need a wildcard DNS record
+# (*.pds.example.com -> this server, grey-cloud) plus Traefik routing
+# for sign-in flows to resolve them.
 services:
   pds:
     image: ghcr.io/bluesky-social/pds:latest
     restart: unless-stopped
     environment:
-      PDS_HOSTNAME: ${PDS_HOSTNAME:?set the PDS hostname}
+      PDS_HOSTNAME: ${PDS_HOSTNAME:?configure the PDS hostname}
       PDS_JWT_SECRET: ${PDS_JWT_SECRET}
       PDS_ADMIN_PASSWORD: ${PDS_ADMIN_PASSWORD}
       PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX: ${PDS_PLC_ROTATION_KEY}

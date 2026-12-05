@@ -34,7 +34,11 @@ declare module 'node:child_process' {
   export function spawn(
     command: string,
     args: readonly string[],
-    options: { cwd?: string; stdio?: readonly string[] },
+    options: {
+      cwd?: string;
+      stdio?: readonly string[];
+      env?: Record<string, string | undefined>;
+    },
   ): ChildProcess;
 }
 
@@ -127,4 +131,11 @@ interface NodeJSReadable {
   on(event: 'data', cb: (chunk: Buffer | string) => void): void;
   once(event: 'close', cb: () => void): void;
   setEncoding(encoding: string): void;
+}
+
+declare module 'node:process' {
+  const process: {
+    env: Record<string, string | undefined>;
+  };
+  export default process;
 }

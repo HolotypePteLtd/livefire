@@ -1,6 +1,6 @@
 # Control-Plane HTTP API
 
-Send requests to your node’s HTTPS origin. If you have a hosted preview key, use `https://play.holotype.com.sg`.
+The control-plane API manages room lifecycles and one-time join tokens. Both the hosted preview node (`https://play.holotype.com.sg`) and self-hosted nodes (`apps/livefire_node`) run the exact same implementation on one port.
 
 ---
 
@@ -14,7 +14,7 @@ Authorization: Bearer <api-key>
 
 | Key source | Capabilities | Management |
 | :--- | :--- | :--- |
-| **Bootstrap keys** (`node.json` → `apiKeys`) | Full operator access to all rooms on the node | Read-only in `/panel`; edit `node.json` and restart |
+| **Bootstrap keys** (`node.json` → `apiKeys`) | Room API access to all rooms on the node | Read-only in `/panel`; edit `node.json` and restart |
 | **Panel-issued keys** (`POST /panel/api/keys`) | Scoped to **rooms created by that key**; optional `maxRooms` and `templates` limits (Postgres mode) | Created once (hash-only storage) and revocable in `/panel` |
 
 - Missing or revoked key → `401 unauthorized`.
@@ -50,7 +50,7 @@ Authorization: Bearer <api-key>
 ```
 
 - `template` *(required)* — `"relay"` or `"physics"`. Nodes without physics enabled return `422 unsupported_template`.
-- `config` *(required)* — validated strictly against [the template schema](https://github.com/HolotypePteLtd/livefire/blob/master/docs/room_templates.md) before provisioning. Unknown fields are rejected; configs are pinned verbatim.
+- `config` *(required)* — validated strictly against [room templates](https://livefire.pages.dev/docs/templates/) before provisioning. Unknown fields are rejected; configs are pinned verbatim.
 - `region` *(optional)* — accepted and ignored on single-region nodes.
 
 **Response (`201 Created`):**
@@ -58,12 +58,12 @@ Authorization: Bearer <api-key>
 ```json
 {
   "roomId": "rm_a7Kx3mQZ",
-  "roomKey": "hwJ2mNpq4XbK7TzvRfZeWx3a",
+  "roomKey": "<room-key>",
   "template": "relay",
-  "url": "wss://play.holotype.com.sg/play/hwJ2mNpq4XbK7TzvRfZeWx3a",
-  "joinToken": "jt_eyJybSI6… .k7Qm2vN…",
+  "url": "wss://rooms.example.com/play/<room-key>",
+  "joinToken": "<signed-join-token>",
   "joinTokenExpiresAt": "2026-12-01T12:15:00Z",
-  "creatorToken": "ct_…",
+  "creatorToken": "<signed-creator-token>",
   "createdAt": "2026-12-01T12:00:00Z",
   "status": "live"
 }
@@ -169,4 +169,3 @@ Every non-2xx response returns JSON:
 | `invalid_config` | `422` | Config failed `room_templates.md` validation |
 | `quota_exceeded` | `429` | Node room/capacity limit or IP rate limit reached |
 | `internal` | `500` | Unexpected server error (internals never leaked) |
-| `unavailable` | `503` | PostgreSQL room authorization is temporarily unavailable |

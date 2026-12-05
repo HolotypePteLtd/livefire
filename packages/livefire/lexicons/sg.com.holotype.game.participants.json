@@ -1,0 +1,20 @@
+{
+  "lexicon": 1,
+  "id": "sg.com.holotype.game.participants",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "any",
+      "description": "Publisher-authored worker access roster. The record key identifies the match.",
+      "record": {
+        "type": "object",
+        "required": ["scope", "release", "members"],
+        "properties": {
+          "scope": {"type":"string","maxLength":512},
+          "release": {"type":"string","format":"cid"},
+          "members": {"type":"array","maxLength":256,"items":{"type":"string","format":"did"}}
+        }
+      }
+    }
+  }
+}

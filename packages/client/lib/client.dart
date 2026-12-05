@@ -1,10 +1,5 @@
-/// Reusable client-side networking. Import the server SDK separately on IO.
-/// Re-exports the protocol package, so this barrel alone gives a universal
-/// (native + web) dependency graph with no `dart:io` in the browser build.
+/// DEPRECATED: this package is now a re-export shim for package:livefire/livefire.dart.
+/// Removed at the next announced breaking release.
 library;
-
-export 'package:protocol/protocol.dart';
-
-export 'src/playback_clock.dart';
-export 'src/room_client.dart';
-export 'src/websocket.dart';
+@Deprecated('import package:livefire/livefire.dart instead')
+export 'package:livefire/livefire.dart';

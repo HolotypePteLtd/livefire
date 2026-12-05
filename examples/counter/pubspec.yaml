@@ -5,11 +5,9 @@ publish_to: none
 environment:
   sdk: ^3.12.0
 dependencies:
-  protocol:
-    path: ../../packages/protocol
-  client:
-    path: ../../packages/client
-  server_sdk:
-    path: ../../packages/server_sdk
+  livefire:
+    path: ../../packages/livefire
+  livefire_server:
+    path: ../../packages/livefire_server
 dev_dependencies:
   lints: ^6.0.0

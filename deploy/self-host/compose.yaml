@@ -1,0 +1,102 @@
+name: livefire
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    environment:
+      SITE_HOST: ${SITE_HOST:?run init.mjs}
+      GAME_HOST: ${GAME_HOST:?run init.mjs}
+      NODE_HOST: ${NODE_HOST:?run init.mjs}
+      PDS_HOST: ${PDS_HOST:?run init.mjs}
+      EXECUTOR_HOST: ${EXECUTOR_HOST:?run init.mjs}
+      ROOM_HOST: ${ROOM_HOST:?run init.mjs}
+      ACME_EMAIL: ${ACME_EMAIL:?run init.mjs}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+  pds:
+    image: ghcr.io/bluesky-social/pds:latest
+    restart: unless-stopped
+    environment:
+      PDS_HOSTNAME: ${PDS_HOST:?run init.mjs}
+      PDS_JWT_SECRET: ${PDS_JWT_SECRET:?run init.mjs}
+      PDS_ADMIN_PASSWORD: ${PDS_ADMIN_PASSWORD:?run init.mjs}
+      PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX: ${PDS_PLC_ROTATION_KEY:?run init.mjs}
+      PDS_DATA_DIRECTORY: /pds
+      PDS_BLOBSTORE_DISK_LOCATION: /pds/blobs
+      PDS_DID_PLC_URL: https://plc.directory
+      PDS_BSKY_APP_VIEW_URL: https://api.bsky.app
+      PDS_BSKY_APP_VIEW_DID: did:web:api.bsky.app
+      PDS_INVITE_REQUIRED: "true"
+    volumes:
+      - pds-data:/pds
+  node:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      LIVEFIRE_CREDENTIALS_KEY: ${LIVEFIRE_CREDENTIALS_KEY:?run init.mjs}
+    volumes:
+      - ./.local/node.json:/etc/rooms/node.json:ro
+      - ./.local/oauth-client-jwks.json:/etc/rooms/oauth-client-jwks.json:ro
+      - node-data:/var/lib/rooms
+  site:
+    build:
+      context: ../..
+      dockerfile: deploy/self-host/Site.Dockerfile
+      args:
+        PUBLISHER_ORIGIN: https://${SITE_HOST:?run init.mjs}
+        GAME_ORIGIN: https://${GAME_HOST:?run init.mjs}
+        ASSET_NODE_ORIGIN: https://${NODE_HOST:?run init.mjs}
+        ASSET_PDS_ORIGIN: https://${PDS_HOST:?run init.mjs}
+        ASSET_DID: ${ASSET_DID:-}
+    restart: unless-stopped
+    environment:
+      PUBLISHER_ORIGIN: https://${SITE_HOST:?run init.mjs}
+      ASSET_NODE_ORIGIN: https://${NODE_HOST:?run init.mjs}
+      ASSET_PDS_ORIGIN: https://${PDS_HOST:?run init.mjs}
+    volumes:
+      - site-data:/data
+  gateway:
+    build:
+      context: ../..
+      dockerfile: apps/game_gateway/Dockerfile
+    restart: unless-stopped
+    environment:
+      GAME_ORIGIN: https://${GAME_HOST:?run init.mjs}
+      PUBLISHER_ORIGIN: https://${SITE_HOST:?run init.mjs}
+      ASSET_NODE_ORIGIN: https://${NODE_HOST:?run init.mjs}
+      ASSET_PDS_ORIGIN: https://${PDS_HOST:?run init.mjs}
+      ASSET_DID: ${ASSET_DID:-}
+      ASSET_SIGNING_KEY: ${ASSET_SIGNING_KEY:-}
+      WORKER_IDENTITY_ORIGIN: https://${NODE_HOST:?run init.mjs}
+      WORKER_EXECUTOR_URL: https://${EXECUTOR_HOST:?run init.mjs}
+      WORKER_ROOM_URL: https://${ROOM_HOST:?run init.mjs}
+      WORKER_EXECUTOR_TOKEN: ${WORKER_EXECUTOR_TOKEN:?run init.mjs}
+      WORKER_SESSION_KEY: ${WORKER_SESSION_KEY:?run init.mjs}
+    volumes:
+      - gateway-data:/data
+  worker:
+    build:
+      context: ../../apps/worker_runtime
+    restart: unless-stopped
+    environment:
+      WORKER_EXECUTOR_TOKEN: ${WORKER_EXECUTOR_TOKEN:?run init.mjs}
+      WORKER_ENCRYPTION_KEY: ${WORKER_ENCRYPTION_KEY:?run init.mjs}
+      WORKER_AUTHORITY_NODE: https://${NODE_HOST:?run init.mjs}
+      WORKER_AUTHORITY_PDS: https://${PDS_HOST:?run init.mjs}
+    volumes:
+      - worker-data:/data
+volumes:
+  caddy-data:
+  caddy-config:
+  node-data:
+  pds-data:
+  site-data:
+  gateway-data:
+  worker-data:

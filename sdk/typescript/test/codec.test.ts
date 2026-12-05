@@ -1,6 +1,6 @@
 /**
  * Unit tests for the snapshot codec, with fixtures derived from the
- * reference encoder semantics in `packages/protocol/lib/src/
+ * reference encoder semantics in `packages/livefire/lib/src/
  * snapshot_codec.dart` (and its Dart tests): baseline-relative deltas,
  * nested patches, remove lists, presence of explicit zero/false/null,
  * stale-base rejection and the `initial: true` display-frame rule.

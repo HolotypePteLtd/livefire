@@ -1,0 +1,169 @@
+{
+  "lexicon": 1,
+  "id": "sg.com.holotype.game.build",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "any",
+      "description": "Static game release. The key is the first 128 bits of the canonical manifest SHA-256 encoded in lowercase hex.",
+      "record": {
+        "type": "object",
+        "required": [
+          "entry",
+          "files"
+        ],
+        "properties": {
+          "entry": {
+            "type": "string",
+            "maxLength": 220
+          },
+          "files": {
+            "type": "array",
+            "maxLength": 256,
+            "items": {
+              "type": "ref",
+              "ref": "#file"
+            }
+          },
+          "services": {
+            "type": "array",
+            "maxLength": 3,
+            "items": {
+              "type": "string",
+              "knownValues": [
+                "room-state",
+                "worker",
+                "room-worker"
+              ]
+            }
+          },
+          "assets": {
+            "type": "ref",
+            "ref": "com.atproto.repo.strongRef",
+            "description": "Pinned assetSet record in the Livefire storage account."
+          },
+          "agent": {
+            "type": "ref",
+            "ref": "#agentAction"
+          },
+          "worker": {
+            "type": "ref",
+            "ref": "#worker"
+          }
+        }
+      }
+    },
+    "file": {
+      "type": "object",
+      "required": [
+        "path",
+        "blob"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "maxLength": 220
+        },
+        "blob": {
+          "type": "blob",
+          "accept": [
+            "*/*"
+          ],
+          "maxSize": 16777216
+        }
+      }
+    },
+    "agentAction": {
+      "type": "object",
+      "required": [
+        "label",
+        "instructions",
+        "collection",
+        "blobTypes"
+      ],
+      "properties": {
+        "label": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "instructions": {
+          "type": "string",
+          "maxLength": 220
+        },
+        "collection": {
+          "type": "string",
+          "format": "nsid"
+        },
+        "blobTypes": {
+          "type": "array",
+          "maxLength": 12,
+          "items": {
+            "type": "string",
+            "maxLength": 80
+          }
+        }
+      }
+    },
+    "worker": {
+      "type": "object",
+      "required": [
+        "module",
+        "abi",
+        "operations"
+      ],
+      "properties": {
+        "module": {
+          "type": "string",
+          "maxLength": 220
+        },
+        "abi": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "operations": {
+          "type": "unknown",
+          "description": "Map of operation names to caller and host capability lists. Validated by the game host."
+        },
+        "rules": {
+          "type": "string",
+          "maxLength": 220,
+          "description": "Optional dedicated integer-profile Wasm module for public match operations."
+        },
+        "room": {
+          "type": "ref",
+          "ref": "#workerRoom"
+        }
+      }
+    },
+    "workerRoom": {
+      "type": "object",
+      "required": [
+        "callers",
+        "tickHz",
+        "capacity"
+      ],
+      "properties": {
+        "callers": {
+          "type": "array",
+          "minLength": 1,
+          "maxLength": 32,
+          "items": {
+            "type": "string",
+            "maxLength": 261
+          }
+        },
+        "tickHz": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30
+        },
+        "capacity": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        }
+      }
+    }
+  }
+}

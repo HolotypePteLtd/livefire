@@ -98,6 +98,10 @@ SQL
 MIGRATION="$ROOT/migrations/0001_panel_platform.sql"
 MIGRATION2="$ROOT/migrations/0002_recovery_keys.sql"
 MIGRATION3="$ROOT/migrations/0003_guest_credentials.sql"
+MIGRATION4="$ROOT/migrations/0004_world.sql"
+MIGRATION6="$ROOT/migrations/0006_world_integrity.sql"
+MIGRATION7="$ROOT/migrations/0007_world_ops.sql"
+MIGRATION8="$ROOT/migrations/0008_identity_links.sql"
 
 echo
 echo "== migrations apply cleanly, twice (idempotency)"
@@ -113,6 +117,23 @@ echo "== migrations apply cleanly, twice (idempotency)"
   && echo "ok   0003 first apply" || { echo "FAIL 0003 first apply"; exit 1; }
 "$PSQL" "$DBURL" -v ON_ERROR_STOP=1 -q -f "$MIGRATION3" \
   && echo "ok   0003 second apply (idempotent)" || { echo "FAIL 0003 second apply"; exit 1; }
+"$PSQL" "$DBURL" -v ON_ERROR_STOP=1 -q -f "$MIGRATION4" \
+  && echo "ok   0004 first apply" || { echo "FAIL 0004 first apply"; exit 1; }
+"$PSQL" "$DBURL" -v ON_ERROR_STOP=1 -q -f "$MIGRATION4" \
+  && echo "ok   0004 second apply (idempotent)" || { echo "FAIL 0004 second apply"; exit 1; }
+"$PSQL" "$DBURL" -v ON_ERROR_STOP=1 -q -f "$MIGRATION6" \
+  && echo "ok   0006 first apply" || { echo "FAIL 0006 first apply"; exit 1; }
+"$PSQL" "$DBURL" -v ON_ERROR_STOP=1 -q -f "$MIGRATION6" \
+  && echo "ok   0006 second apply (idempotent)" || { echo "FAIL 0006 second apply"; exit 1; }
+"$PSQL" "$DBURL" -v ON_ERROR_STOP=1 -q -f "$MIGRATION7" \
+  && echo "ok   0007 first apply" || { echo "FAIL 0007 first apply"; exit 1; }
+"$PSQL" "$DBURL" -v ON_ERROR_STOP=1 -q -f "$MIGRATION7" \
+  && echo "ok   0007 second apply (idempotent)" || { echo "FAIL 0007 second apply"; exit 1; }
+
+"$PSQL" "$DBURL" -v ON_ERROR_STOP=1 -q -f "$MIGRATION8" \
+  && echo "ok   0008 first apply" || { echo "FAIL 0008 first apply"; exit 1; }
+"$PSQL" "$DBURL" -v ON_ERROR_STOP=1 -q -f "$MIGRATION8" \
+  && echo "ok   0008 second apply (idempotent)" || { echo "FAIL 0008 second apply"; exit 1; }
 
 echo
 echo "== RPC locks: anon / authenticated denied, service_role allowed"
@@ -141,6 +162,13 @@ expect "anon cannot call panel_get_guest_credential"   yes "$(denied anon "selec
 expect "anon cannot select guest_credentials"          yes "$(denied anon "select count(*) from public.guest_credentials;")"
 expect "authenticated cannot call panel_get_guest_credential" yes "$(denied authenticated "select public.panel_get_guest_credential('did:plc:x');")"
 expect "authenticated cannot select guest_credentials" yes "$(denied authenticated "select count(*) from public.guest_credentials;")"
+expect "anon cannot call world_claim_plot"  yes "$(denied anon "select public.world_claim_plot('did:plc:x',2,2,'{}'::jsonb);")"
+expect "anon cannot call world_add_object"  yes "$(denied anon "select public.world_add_object('did:plc:x',2,2,10,'{}'::jsonb);")"
+expect "anon cannot call world_events_after" yes "$(denied anon "select public.world_events_after(0);")"
+expect "anon cannot select world_plots"     yes "$(denied anon "select count(*) from public.world_plots;")"
+expect "anon cannot select world_events"    yes "$(denied anon "select count(*) from public.world_events;")"
+expect "authenticated cannot call world_claim_plot" yes "$(denied authenticated "select public.world_claim_plot('did:plc:x',2,2,'{}'::jsonb);")"
+expect "authenticated cannot select world_events" yes "$(denied authenticated "select count(*) from public.world_events;")"
 expect "service_role can call panel_list_keys"     '[]' "$(value "select public.panel_list_keys();")"
 expect "service_role can call panel_list_admins"   '[]' "$(value "select public.panel_list_admins();")"
 expect "service_role can call panel_list_audit"    '[]' "$(value "select public.panel_list_audit();")"
@@ -257,6 +285,121 @@ expect "upsert returns the row" "$(value "select (public.panel_upsert_guest_cred
 expect "get returns handle+password" "$(value "select (public.panel_get_guest_credential('did:plc:guest1')->>'handle') || '/' || (public.panel_get_guest_credential('did:plc:guest1')->>'password');")" "anon-abc.g/pw-1"
 expect "upsert replaces credentials" "$(value "select (public.panel_upsert_guest_credential('did:plc:guest1','anon-abc.g','pw-2')->>'password');")" "pw-2"
 expect "get sees the replacement" "$(value "select (public.panel_get_guest_credential('did:plc:guest1')->>'password');")" "pw-2"
+
+
+echo
+echo "== world persistence (identity ladder, 0004)"
+expect "empty map lists []" "$(value "select public.world_list_plots();")" "[]"
+expect "first claim ok" "$(value "select public.world_claim_plot('did:plc:a',2,2,'{}'::jsonb)->>'ok';")" "true"
+expect "plot_at row did" "$(value "select (public.world_plot_at(2,2)->>'did');")" "did:plc:a"
+expect "plot_of row plotI" "$(value "select (public.world_plot_of('did:plc:a')->>'plotI');")" "2"
+expect "claim taken" "$(value "select (public.world_claim_plot('did:plc:b',2,2,'{}'::jsonb)->>'code');")" "plot_taken"
+expect "already own plot" "$(value "select (public.world_claim_plot('did:plc:a',5,5,'{}'::jsonb)->>'code');")" "already_own_plot"
+expect "object not owner" "$(value "select (public.world_add_object('did:plc:b',2,2,5,'{}'::jsonb)->>'code');")" "not_owner"
+expect "object not found" "$(value "select (public.world_add_object('did:plc:a',9,9,5,'{}'::jsonb)->>'code');")" "not_found"
+expect "object ok" "$(value "select (public.world_add_object('did:plc:a',2,2,120,'{}'::jsonb)->>'ok');")" "true"
+expect "counters moved" "$(value "select (public.world_plot_at(2,2)->>'objectCount') || '/' || (public.world_plot_at(2,2)->>'triCount');")" "1/120"
+expect "tri limit" "$(value "select (public.world_add_object('did:plc:a',2,2,100000,'{}'::jsonb)->>'code');")" "tri_limit"
+expect "events fold order" "$(value "select string_agg(e->>'type', ',' order by (e->>'seq')::bigint) from jsonb_array_elements(public.world_events_after(0)) e;")" "claim,object"
+expect "events after seq" "$(value "select count(*) from jsonb_array_elements(public.world_events_after(1)) e;")" "1"
+expect "events limit" "$(value "select count(*) from jsonb_array_elements(public.world_events_after(0, 2)) e;")" "2"
+
+
+echo
+echo "== world integrity (0006): races, caps, committed-prefix"
+# Reset the world tables for a clean race arena.
+value "truncate public.world_plots, public.world_events restart identity;" >/dev/null
+
+# 10 plots, two sessions racing claims on each: exactly one winner per
+# plot, all conflicts surface as ok:false codes (never raised errors),
+# and the event log is a gapless committed prefix.
+for k in 2 3 4 5 6 7 8 9 10 11; do
+  p1="select public.world_claim_plot('did:plc:A$k', $k, 2, '{}'::jsonb)->>'ok';"
+  p2="select public.world_claim_plot('did:plc:B$k', $k, 2, '{}'::jsonb)->>'ok';"
+  ("$PSQL" "$DBURL" -tAq -c "$p1" >/dev/null 2>&1) &
+  ("$PSQL" "$DBURL" -tAq -c "$p2" >/dev/null 2>&1) &
+done
+wait
+expect "one winner per raced plot" "$(value "select count(*) from public.world_plots;")" "10"
+expect "no did got two plots" "$(value "select count(distinct did) from public.world_plots;")" "10"
+expect "one claim event per winner" "$(value "select count(*) from public.world_events;")" "10"
+expect "event seqs are gapless (committed prefix)" "$(value "select count(*) from generate_series(1, (select coalesce(max(seq),0) from public.world_events)) s where not exists (select 1 from public.world_events e where e.seq = s);")" "0"
+
+# Concurrent objects on one plot: the cap arithmetic must serialize
+# (row lock), so counters can never exceed the cap.
+value "select public.world_add_object('did:plc:A2', 2, 2, 60000, '{}'::jsonb);" >/dev/null
+for k in 1 2 3 4 5 6; do
+  ("$PSQL" "$DBURL" -tAq -c "select public.world_add_object('did:plc:A2', 2, 2, 60000, '{}'::jsonb);" >/dev/null 2>&1) &
+done
+wait
+expect "tri cap held under concurrent objects" "$(value "select (select tri_count from public.world_plots where plot_i=2 and plot_j=2) <= 100000;")" "t"
+expect "object events == counted objects" "$(value "select (select count(*) from public.world_events where type = 'object') - (select object_count from public.world_plots where plot_i=2 and plot_j=2);")" "0"
+
+
+echo
+echo "== world operation keys (0007)"
+value "truncate public.world_plots, public.world_events, public.world_ops restart identity;" >/dev/null
+expect "first claim with op key commits" "$(value "select public.world_claim_plot('did:plc:k',2,2,'{}'::jsonb,'op-claim-0001')->>'ok';")" "true"
+expect "retry replays the same seq" "$(value "select public.world_claim_plot('did:plc:k',2,2,'{}'::jsonb,'op-claim-0001')->>'seq';")" "1"
+expect "retry is marked dedup" "$(value "select public.world_claim_plot('did:plc:k',2,2,'{}'::jsonb,'op-claim-0001')->>'dedup';")" "true"
+expect "dedup wrote nothing new" "$(value "select count(*) from public.world_events;")" "1"
+expect "object with op key commits" "$(value "select public.world_add_object('did:plc:k',2,2,10,'{}'::jsonb,'op-obj-0001')->>'ok';")" "true"
+expect "object retry dedups" "$(value "select public.world_add_object('did:plc:k',2,2,10,'{}'::jsonb,'op-obj-0001')->>'dedup';")" "true"
+expect "counters moved once" "$(value "select (public.world_plot_at(2,2)->>'objectCount') || '/' || (public.world_plot_at(2,2)->>'triCount');")" "1/10"
+# Concurrent retries of ONE operation: exactly one event (the advisory
+# lock serializes; the later caller replays).
+for k in 1 2 3 4; do
+  ("$PSQL" "$DBURL" -tAq -c "select public.world_add_object('did:plc:k',2,2,10,'{}'::jsonb,'op-obj-race');" >/dev/null 2>&1) &
+done
+wait
+expect "racing retries produce one event" "$(value "select count(*) from public.world_events where type='object';")" "2"
+expect "world_event_at serves the payload" "$(value "select (public.world_event_at(2)->>'type') || '/' || coalesce(public.world_event_at(2)->'payload'->>'x','~');")" "object/~"
+
+
+echo
+echo "== identity links (0008): lifecycle, guards, locks, races"
+
+expect "service_role links" "$(value "select public.panel_link_identity('did:plc:blue','did:plc:g1','device_key')->>'ok';")" "true"
+expect "get returns the active link" "$(value "select public.panel_get_identity_link('did:plc:blue')->>'guestDid';")" "did:plc:g1"
+expect "get by guest" "$(value "select public.panel_get_identity_link_of_guest('did:plc:g1')->>'blueskyDid';")" "did:plc:blue"
+expect "unknown bluesky has no link" "$(value "select public.panel_get_identity_link('did:plc:none')" )" ""
+
+# oauth_relink guard: guest taken by another bluesky.
+expect "service_role links blue2" "$(value "select public.panel_link_identity('did:plc:blue2','did:plc:g2','device_key')->>'ok';")" "true"
+expect "relink onto taken guest refused" "$(value "select public.panel_link_identity('did:plc:blue2','did:plc:g1','oauth_relink')->>'code';")" "guest_linked_elsewhere"
+
+# Re-point retires, never deletes.
+expect "device_key moves the guest" "$(value "select public.panel_link_identity('did:plc:blue2','did:plc:g1','device_key')->>'ok';")" "true"
+expect "old row retired not deleted" "$(value "select count(*) from public.identity_links;")" "3"
+expect "exactly one active row" "$(value "select count(*) from public.identity_links where retired_at is null;")" "1"
+expect "g1 now belongs to blue2" "$(value "select public.panel_get_identity_link_of_guest('did:plc:g1')->>'blueskyDid';")" "did:plc:blue2"
+expect "blue1 has no active link" "$(value "select count(*) from public.identity_links where bluesky_did='did:plc:blue1' and retired_at is null;")" "0"
+expect "invalid via refused" "$(value "select public.panel_link_identity('a','b','telepathy')->>'code';")" "invalid_via"
+
+# Locks: table + RPCs are service-role only.
+expect "identity_links locked from anon" "$(denied anon "select 1 from public.identity_links;")" "yes"
+expect "identity_links locked from authenticated" "$(denied authenticated "select 1 from public.identity_links;")" "yes"
+expect "panel_link_identity denied to anon" "$(denied anon "select public.panel_link_identity('a','b','device_key');")" "yes"
+expect "panel_get_identity_link denied to anon" "$(denied anon "select public.panel_get_identity_link('a');")" "yes"
+expect "panel_get_identity_link_of_guest denied to authenticated" "$(denied authenticated "select public.panel_get_identity_link_of_guest('a');")" "yes"
+
+# Race: two sessions link the same bluesky DID concurrently. The
+# partial unique index serializes them; BOTH may succeed (a device_key
+# re-point), but there is never more than one active row, and the
+# loser-of-the-slot never duplicates.
+("$PSQL" "$DBURL" -tAq -c "select public.panel_link_identity('did:plc:racer','did:plc:rg1','device_key');" >/dev/null 2>&1) &
+("$PSQL" "$DBURL" -tAq -c "select public.panel_link_identity('did:plc:racer','did:plc:rg2','device_key');" >/dev/null 2>&1) &
+wait
+expect "raced bluesky has exactly one active link" "$(value "select count(*) from public.identity_links where bluesky_did='did:plc:racer' and retired_at is null;")" "1"
+# The race loser's whole transaction rolls back (its retire+insert
+# never committed), so history holds exactly the committed rows.
+expect "racer history kept committed rows only" "$(value "select count(*) from public.identity_links where bluesky_did='did:plc:racer';")" "1"
+
+# Race the GUEST side too: two bluesky DIDs, one guest.
+("$PSQL" "$DBURL" -tAq -c "select public.panel_link_identity('did:plc:rb1','did:plc:shared','device_key');" >/dev/null 2>&1) &
+("$PSQL" "$DBURL" -tAq -c "select public.panel_link_identity('did:plc:rb2','did:plc:shared','device_key');" >/dev/null 2>&1) &
+wait
+expect "raced guest has exactly one active link" "$(value "select count(*) from public.identity_links where guest_did='did:plc:shared' and retired_at is null;")" "1"
 
 echo
 echo "== summary"

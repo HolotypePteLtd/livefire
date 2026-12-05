@@ -2,7 +2,7 @@
  * The room session: join/resume handshake, snapshots with acks, the
  * 12 Hz command lane, chat, roster and clean close — over one WebSocket
  * speaking the documented JSON wire protocol
- * (`docs/protocol.md`, `site/public/spec/rooms-protocol.json`).
+ * (`docs/protocol.md`, `apps/site/public/spec/rooms-protocol.json`).
  *
  * Wire behavior mirrored from the reference implementation
  * (`packages/protocol/lib/src/room_hub.dart`):
@@ -91,6 +91,16 @@ export interface RoomOptions {
   socketFactory?: SocketFactory;
   /** Join timeout in ms (default 5000, mirroring the hub). */
   joinTimeoutMs?: number;
+  /**
+   * Fresh-ticket acquisition for MANAGED-NODE reconnect. A node
+   * upgrade consumes the one-time join token, so reusing it on a
+   * reconnect can fail before the hub sees the resume frame. When
+   * present, the reconnect path awaits this callback and uses the
+   * returned token for the new socket (return null to keep the
+   * current one). Typical implementation: the game backend mints a
+   * ticket via POST /v1/rooms/:id/tokens and hands it to the client.
+   */
+  refreshJoinToken?: () => Promise<string | null>;
 }
 
 /**
@@ -374,12 +384,27 @@ export class Room {
       }
       attempt += 1;
       this.emit({ kind: 'reconnecting', attempt });
-      this.connect().then(
+      this.refreshTicket()
+        .then(() => this.connect())
+        .then(
         () => this.emit({ kind: 'reconnected', id: this.playerId }),
         () => setTimeout(retry, 250),
       );
     };
     setTimeout(retry, 150);
+  }
+
+  /** Acquires a fresh one-time ticket before a reconnect attempt. */
+  private async refreshTicket(): Promise<void> {
+    const refresher = this.opts.refreshJoinToken;
+    if (refresher === undefined) return;
+    try {
+      const token = await refresher();
+      if (token !== null && token !== '') this.target.joinToken = token;
+    } catch {
+      // A minting failure must not kill the resume: the next backoff
+      // attempt refreshes again.
+    }
   }
 
   private emit(event: RoomEvent) {

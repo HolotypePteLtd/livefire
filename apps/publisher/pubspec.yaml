@@ -1,0 +1,19 @@
+name: games_hub_example
+description: >-
+  Publish a game to the Livefire games hub from a browser: the SDK's device
+  identity, HubPublisher and HubDirectory behind window.hub, for the hub
+  gauntlet (tool/check-hub.cjs) and as the smallest publish example.
+publish_to: none
+version: 0.1.0
+environment:
+  sdk: ^3.12.0
+dependencies:
+  archive: ^4.0.7
+  http: ^1.4.0
+  livefire:
+    path: ../../packages/livefire
+  web: ^1.1.1
+  livefire_publishing:
+    path: ../../packages/livefire_publishing
+dev_dependencies:
+  lints: ^6.0.0

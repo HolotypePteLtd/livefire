@@ -1,0 +1,16 @@
+{
+  "$schema": "../site/node_modules/wrangler/config-schema.json",
+  "name": "my-livefire-game-gateway",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-10-01",
+  "assets": { "directory": "./public", "binding": "PLAYER_ASSETS", "run_worker_first": true },
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": {
+    "ASSET_DID": "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa",
+    "PUBLISHER_ORIGIN": "https://publish.example.com"
+  },
+  "durable_objects": { "bindings": [{ "name": "GAME_ROOMS", "class_name": "GameRoom" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom"] }],
+  "observability": { "enabled": true }
+}

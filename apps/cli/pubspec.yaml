@@ -1,0 +1,20 @@
+name: livefire_cli
+description: Publish browser games and inspect a Livefire installation.
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: ^3.12.0
+executables:
+  livefire:
+dependencies:
+  args: ^2.7.0
+  atproto_oauth: ^0.8.3
+  http: ^1.6.0
+  livefire:
+    path: ../../packages/livefire
+  path: ^1.9.0
+  sqlite3: ^2.9.4
+  livefire_publishing:
+    path: ../../packages/livefire_publishing
+dev_dependencies:
+  test: ^1.25.6

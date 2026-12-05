@@ -5,12 +5,13 @@
 -- Room RUNTIME state (rooms, peers, join tokens, …) stays in the
 -- node's SQLite file and is never stored here.
 --
--- Conventions:
--- - panel_-prefixed tables in public,
+-- Schema and privilege conventions:
+-- - panel_-prefixed tables in public (one Postgres serves several
+--   products; prefixes keep them apart),
 -- - every RPC is SECURITY DEFINER + locked: REVOKE EXECUTE from
 --   anon/authenticated/PUBLIC, GRANT to service_role only — Supabase
 --   grants anon/authenticated by default on creation, so a plain
---   REVOKE from PUBLIC alone is insufficient,
+--   REVOKE PUBLIC is insufficient,
 -- - the node reaches all of this over PostgREST RPC
 --   (POST /rest/v1/rpc/<fn>) through Kong with the stack's service
 --   key; tables are never queried directly,
@@ -44,7 +45,7 @@ create table if not exists public.panel_admins (
 );
 
 comment on table public.panel_admins is
-  'Livefire panel admins: DIDs allowed into /panel. Seeded once from '
+  'Openfire panel admins: DIDs allowed into /panel. Seeded once from '
   'node.json adminDids (panel_seed_admins marker), managed from the '
   'panel afterwards.';
 
@@ -65,7 +66,7 @@ create table if not exists public.panel_api_keys (
 );
 
 comment on table public.panel_api_keys is
-  'Livefire panel-issued API keys (hash-only). Scopes: max_rooms null '
+  'Openfire panel-issued API keys (hash-only). Scopes: max_rooms null '
   '= unlimited, templates null = all templates. Bootstrap keys from '
   'node.json apiKeys are NOT rows here — they live in the node only.';
 
@@ -80,7 +81,7 @@ create table if not exists public.panel_audit_log (
 );
 
 comment on table public.panel_audit_log is
-  'Livefire panel audit trail: one row per mutating panel action.';
+  'Openfire panel audit trail: one row per mutating panel action.';
 
 -- One-shot markers (currently: adminDids seeding) so config lists are
 -- applied at most once per database; afterwards the DB is the truth.

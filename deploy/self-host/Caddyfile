@@ -1,0 +1,41 @@
+{
+	email {$ACME_EMAIL}
+	on_demand_tls {
+		ask http://pds:3000/tls-check
+	}
+}
+
+{$SITE_HOST} {
+	@assets path /api/asset-uploads /api/asset-uploads/*
+	handle @assets {
+		reverse_proxy gateway:8081
+	}
+	handle {
+		reverse_proxy site:8082
+	}
+}
+
+{$GAME_HOST} {
+	reverse_proxy gateway:8081
+}
+
+{$NODE_HOST} {
+	reverse_proxy node:8787
+}
+
+{$PDS_HOST}, *.{$PDS_HOST} {
+	tls {
+		on_demand
+	}
+	reverse_proxy pds:3000
+}
+
+{$EXECUTOR_HOST} {
+	reverse_proxy worker:8080
+}
+
+{$ROOM_HOST} {
+	reverse_proxy worker:8081 {
+		flush_interval -1
+	}
+}

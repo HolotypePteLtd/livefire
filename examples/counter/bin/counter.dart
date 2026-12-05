@@ -8,8 +8,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 
-import 'package:client/client.dart';
-import 'package:server_sdk/server_sdk.dart';
+import 'package:livefire/livefire.dart';
+import 'package:livefire_server/livefire_server.dart';
 
 /// Applications pick their own protocol version; client and server must match.
 const protocolVersion = 1;
