@@ -272,6 +272,8 @@ function startFakePds(): Promise<{
       response.end(JSON.stringify({
         did: `did:plc:device${handles.size}`,
         handle: parsed.handle,
+        accessJwt: `fake-access-${handles.size}`,
+        refreshJwt: `fake-refresh-${handles.size}`,
       }));
     });
   });
