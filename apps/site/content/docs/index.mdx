@@ -1,0 +1,24 @@
+---
+title: Livefire
+description: What Livefire does, how to publish a game, and what the common terms mean.
+---
+
+Livefire is a place to play and publish browser games. Upload the folder your game runs from, preview it, then publish. Livefire serves the game and gives you a link to share. [How to publish a game](/docs/games-hub/)
+
+## What gets published
+
+- **Build.** The folder that runs in a browser. It contains your game’s code and files such as images and audio.
+- **Release.** One uploaded version of your build. A preview lets you play that version before adding it to the game directory.
+- **Listing.** The card players find in the directory. It shows the game’s name and points to the release you chose.
+- **Play link.** The address players open to play. You can publish an updated release and keep the same link.
+- **Publisher account.** The account that owns the listing. You can use your Bluesky account or another AT Protocol account. Its stable ID is called a DID. [Account and ownership guide](/developers/publisher-accounts/)
+
+## When your game needs multiplayer
+
+A **room** is a session where players play together. Games can use a room to share scores or lobby settings. A **room worker** is game code that Livefire runs while a room is active. It can apply the rules or simulate movement for everyone in the room.
+
+The **Livefire SDK** is a library for adding features such as rooms, chat, physics, and player sign-in. If you run your own game server and it creates SDK rooms, it uses a private **game API key**. It gives each player a short-lived **join token** so they can enter their room. [Multiplayer quickstart](/docs/multiplayer-server/)
+
+## Detailed guides
+
+Find build requirements, multiplayer examples, API reference, and instructions for running your own Livefire services. [Detailed guide](/docs/detailed-guide/) · [Glossary](/docs/glossary/)

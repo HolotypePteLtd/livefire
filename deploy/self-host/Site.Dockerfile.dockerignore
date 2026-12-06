@@ -1,0 +1,14 @@
+.git
+**/.dart_tool
+**/build
+**/node_modules
+**/.astro
+**/.wrangler
+**/dist
+**/.local
+**/target
+**/__pycache__
+**/.env
+**/.dev.vars
+**/.tina
+apps/site/wrangler.toml

@@ -1,0 +1,63 @@
+{
+  "lexicon": 1,
+  "id": "dev.livefire.game.action",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "required": [
+          "scope",
+          "release",
+          "kind",
+          "operation",
+          "requestId",
+          "payload"
+        ],
+        "properties": {
+          "scope": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "release": {
+            "type": "string",
+            "format": "cid"
+          },
+          "kind": {
+            "type": "string",
+            "knownValues": [
+              "create",
+              "transition"
+            ]
+          },
+          "operation": {
+            "type": "string",
+            "maxLength": 48
+          },
+          "requestId": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 80
+          },
+          "payload": {
+            "type": "string",
+            "maxLength": 16384
+          },
+          "resource": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "match": {
+            "type": "string",
+            "maxLength": 400
+          },
+          "previous": {
+            "type": "string",
+            "format": "cid"
+          }
+        }
+      }
+    }
+  }
+}

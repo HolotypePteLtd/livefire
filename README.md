@@ -1,37 +1,60 @@
 # Livefire
 
-Livefire hosts multiplayer rooms. A game backend creates a room over HTTP and gives each player a one-time WebSocket join token. Clients can use the Dart or TypeScript SDK, or implement the wire protocol directly.
+**Authoritative multiplayer rooms, realtime chat, and server-side physics — self-hosted on a single port. And a games hub where the network is the catalog.**
 
-[Run a room](https://rooms-sdk-docs.pages.dev/docs/multiplayer-server/) · [Host a server](https://rooms-sdk-docs.pages.dev/docs/self-hosting/) · [Use an existing PDS](https://rooms-sdk-docs.pages.dev/docs/self-hosting/#already-run-a-pds)
+Livefire is a transport-agnostic room engine with a fixed-step authoritative simulation loop, baseline/delta state replication, automatic reconnects, built-in chat and moderation, and optional AT Protocol (Bluesky) identity. Speak it from **Dart**, **TypeScript**, or **any language** over the open JSON/binary WebSocket protocol. **Publish your game; players own their data:** a published game is a record in the developer's own repository, players' progress and results are records in theirs, and the hub (`/hub/`) lists what the network holds with live player counts.
 
-The TypeScript package is `openfire-sdk`. It exports `Livefire` and its original alias, `Openfire`.
+---
 
-## Rooms and player accounts
+## How it fits together
 
-A guest-only server needs the Dart `server_sdk` package. Players send commands to the room and receive snapshots over their room connection. The built-in rooms keep gameplay in memory. The node saves room configuration and join-token usage in SQLite so it can reopen a room after a restart.
+```text
+  Game Backend (your server)                  Players (Browser / Desktop / Mobile)
+  ──────────────────────────                  ────────────────────────────────────
+             │                                                 │
+             │ 1. POST /v1/rooms                               │ 2. WebSocket
+             │    Bearer <API key>                             │    wss://host/play/<roomKey>?token=<jt_…>
+             ▼                                                 ▼
+  ┌──────────────────────────────────────────────────────────────────────────────┐
+  │                         Livefire Node (one port)                             │
+  │                                                                              │
+  │   /v1/*         Control plane   ──► create rooms, mint join tokens, drain    │
+  │   /play/<key>   Data plane      ──► RoomHub (fixed-step sim, deltas, chat)   │
+  │   /auth/*       AT Protocol     ──► Bluesky OAuth → DID-bound join tokens    │
+  │   /ident/*      Guest ladder    ──► device accounts + recovery keys          │
+  │   /v1/games, /hub/  Games hub    ──► directory of catalog records, feed       │
+  │   /panel        Developer UI    ──► manage API keys, admins, audit log       │
+  └──────────────────────────────────────────────────────────────────────────────┘
+```
 
-Add `livefire_atproto_server` when you want players to sign in with an AT Protocol account, create a device account on a PDS (Personal Data Server), or explicitly publish a match result to a player’s repository. Sign-in alone requests identity access. The self-hosted node bundles both packages in one process and defaults to guest play. [See where each kind of data goes](https://rooms-sdk-docs.pages.dev/docs/how-it-works/#where-data-goes).
+---
 
-## Choose a room type
 
-| Room | What the server does |
-| --- | --- |
-| Relay | Accepts player-owned JSON values within configured size and rate limits. A lobby might use these for ready flags or character selection. |
-| Physics | Simulates player inputs against configured colliders and sends positions to each client. |
-| Custom | Runs your Dart `RoomAuthority` implementation for game-specific rules and snapshots. |
+Use the [Livefire CLI](apps/cli/README.md) to validate a build, preview it, publish from your own repository, or inspect a configured Livefire installation.
+
+## Choose your room type
+
+| Room type | Who decides truth? | Best for | Cost |
+| :--- | :--- | :--- | :--- |
+| **Relay** (`relay`) | **Players** (server enforces quotas & ownership) | Casual games, lobbies, presence, turn-based state | Nearly free |
+| **Physics** (`physics`) | **Embedded server** with a physics backend | Competitive action and movement | Moderate CPU |
+| **Custom** (`RoomAuthority`) | **Your Dart code** | Custom game rules, custom binary codecs | Depends on sim |
+
+Livefire Node serves relay rooms. A published game can run its physics in a [Wasm room worker](docs/worker-abi.md#realtime-room-workers). An embedded Dart server can supply a [native physics backend](packages/physics_react3d).
+
+The Dart room engine includes **chat**, **roster**, **pings**, **lock/kick/ban moderation**, **15 s reconnect grace**, and **baseline/delta replication** out of the box.
+
+---
 
 ## Quickstart
 
 ### Option A — Use the TypeScript SDK (hosted or self-hosted node)
 
 ```ts
-import { Livefire } from 'openfire-sdk';
+import { Livefire } from 'livefire-sdk';
 
 // 1. Backend: create a room and mint a one-time join token
-const api = Livefire.admin(
-  process.env.LIVEFIRE_API_KEY!,
-  process.env.LIVEFIRE_URL!, // Your node origin, e.g. https://rooms.example.com
-);
+const api = Livefire.admin(process.env.LIVEFIRE_API_KEY!);
 const room = await api.createRoom({ template: 'relay', capacity: 16 });
 const { joinToken } = await api.mintToken(room);
 
@@ -46,9 +69,7 @@ game.onState((state) => render(state));
 Run the complete example in [`examples/counter`](examples/counter):
 
 ```sh
-cd examples/counter
-dart pub get
-dart run
+cd examples/counter && dart run
 ```
 
 **1. Implement your rules (`RoomAuthority`)** — networking never imports your game types:
@@ -80,7 +101,7 @@ class CounterAuthority implements RoomAuthority {
 **2. Host it** — either on a WebSocket server (`RoomServer`) or in-process (`RoomHub` + `MemoryTransportPair`):
 
 ```dart
-import 'package:server_sdk/server_sdk.dart';
+import 'package:livefire_server/livefire_server.dart';
 
 final server = RoomServer(
   CounterAuthority(),
@@ -95,7 +116,7 @@ await server.start(port: 8790);
 **3. Connect a typed Dart client:**
 
 ```dart
-import 'package:client/client.dart';
+import 'package:livefire/livefire.dart';
 
 class CounterClient extends RoomClient<RoomSnapshot> {
   CounterClient(Uri uri, String name)
@@ -113,29 +134,81 @@ await alice.close();
 
 ---
 
-## Repository layout
+## Games hub
 
-| Package / Directory | Role |
-| :--- | :--- |
-| [`packages/protocol`](packages/protocol) | Core room engine: `RoomHub`, `RoomAuthority`, `SnapshotEncoder`/`Decoder`, `RoomSocialHost`/`Client`, in-memory & BroadcastChannel transports. Pure Dart (web-clean). |
-| [`packages/client`](packages/client) | `RoomClient`, interpolated `PlaybackClock`, native & web WebSocket adapters (text + binary frames). |
-| [`packages/server_sdk`](packages/server_sdk) | Room hosting, room control API, join tokens, built-in room authorities, and node storage. |
-| [`packages/atproto_server`](packages/atproto_server) | Optional `livefire_atproto_server` integration for OAuth, device accounts, profile lookups, the account-backed admin panel, and public match records. |
-| [`packages/physics_react3d`](packages/physics_react3d) | Native FFI `PhysicsBackend` binding for `reactphysics3d_dart`. |
-| [`packages/atproto_identity`](packages/atproto_identity) | AT Protocol desktop loopback OAuth (`AtprotoAccountManager`) and `NodeAuthClient`. |
-| [`packages/node`](packages/node) | Standalone node binary (`bin/node.dart --config node.json`). |
-| [`sdk/typescript`](sdk/typescript) | Zero-dependency TypeScript client, admin API, and guest identity SDK. |
-| [`docs/`](docs) | Protocol, HTTP API, room templates, and identity specifications. |
-| [`site/`](site) | Landing page, interactive demos, and Starlight docs site. |
+Publish a game with one SDK call and it is listed on every node that watches
+the firehose — as a record in **your** repository (`dev.livefire.game.
+catalog`), not in Livefire:
+
+```dart
+final me = await LivefireIdentity(nodeUrl: node).ensureGuest(); // no account needed
+await HubPublisher().publish(
+  HubCredentials(did: me.did, pdsUrl: me.pdsUrl!, accessToken: me.pdsAccessJwt!),
+  GameListing(name: 'Rocket League of Zombies', tagline: 'Two-minute matches.',
+              playUrl: Uri.parse('https://play.example/rocket'),
+              icon: HubImage(iconPng), players: (min: 2, max: 4),
+              updatedAt: DateTime.now()));
+```
+
+Tag the rooms a game opens with its catalog record (`POST /v1/rooms` with
+`game: "at://…"`) and the hub shows **N playing now**; publish results in
+the
+cross-game `dev.livefire.game.activity` envelope and they join one feed.
+`GET /v1/games` is the directory, `GET /v1/activity` the feed, `/hub/` the
+page; `"hub": {}` in `node.json` turns it on. Spec: [docs/games_hub.md](docs/games_hub.md).
 
 ---
 
+## Repository layout
+
+Runnable apps live in `apps/`. Reusable Dart libraries live in `packages/`.
+
+| Package / Directory | Role |
+| :--- | :--- |
+| [`packages/livefire`](packages/livefire) | **Player SDK** — core room engine (`RoomHub`, `RoomAuthority`, codecs, in-memory & BroadcastChannel transports), the resumable `RoomClient` with native & web WebSocket adapters, the `Livefire` facade (typed invites, guest identity with keystore adapters). Pure Dart, web JS + Wasm clean; desktop OAuth behind `package:livefire/atproto.dart`. |
+| [`packages/livefire_hosting`](packages/livefire_hosting) | Shared Dart HTTP, database and asset-upload code for the gateway and publishing site. |
+| [`packages/livefire_publishing`](packages/livefire_publishing) | **Publishing SDK** with catalog records, directory reads, release validation, uploads, and promotion on Dart VM, web JS, and web Wasm. |
+| [`packages/livefire_server`](packages/livefire_server) | **Embedder SDK** — dedicated server (`RoomServer`), multi-room `RoomSupervisor`, `RoomsListener`, `/v1` HTTP API, `/panel`, `/ident`, AT Protocol provider, `RelayAuthority`, `MovementTemplateAuthority`, SQLite store, guest credential custody (encryption at rest + rotation), identity linking, the games hub (firehose consumer, directory index, `/hub/`). `MatchEventPublisher` behind `package:livefire_server/match_events.dart`. |
+| [`apps/livefire_node`](apps/livefire_node) | **Livefire Node** with room management, identity, and WebSockets. |
+| [`packages/physics_react3d`](packages/physics_react3d) | Optional native ReactPhysics3D backend for embedded Dart servers. |
+| [`sdk/typescript`](sdk/typescript) | Dart-built npm SDK (`livefire-sdk`) with generated TypeScript declarations. |
+| [`docs/`](docs) | Protocol, HTTP API, room templates, and identity specifications. |
+| [`apps/site/`](apps/site) | Public game directory and documentation. |
+| [`apps/publisher/`](apps/publisher) | Browser publisher served at `/publish/`. |
+| [`apps/cli/`](apps/cli) | Dart CLI for publishing and installation diagnostics. |
+| [`apps/game_gateway/`](apps/game_gateway) | Serves published games and connects them to hosted services. |
+| [`apps/worker_runtime/`](apps/worker_runtime) | Runs uploaded Wasm workers and room simulations. |
+| [`deploy/`](deploy) | Self-hosting Docker Compose stack (`deploy/self-host/`) and example node config (`deploy/node.example.json`). |
+
+---
+
+## Self-host Livefire
+
+Use the [complete self-hosting example](deploy/self-host/README.md) to run the publishing page, game gateway, node, PDS, and worker runtime together.
+
 ## Running a node
 
-[Follow the Docker Compose quickstart](site/src/content/docs/docs/self-hosting.md)
-to start your own Livefire node, verify the API and create a room. The
-quickstart uses guest joins and SQLite. It also covers running locally
-with Dart and adding optional Bluesky sign-in or Supabase.
+### Local
+
+```sh
+cd apps/livefire_node
+cp ../../deploy/node.example.json /tmp/node.json   # edit secrets
+dart run bin/node.dart --config /tmp/node.json
+```
+
+### Docker Compose (with automatic HTTPS via Caddy)
+
+```sh
+DOMAIN=rooms.example.com docker compose up -d
+```
+
+[`deploy/self-host/compose.yaml`](deploy/self-host/compose.yaml) runs the complete Livefire stack (`site`, `gateway`, `node`, `worker`, `pds`) behind Caddy with automatic Let's Encrypt TLS. See [`deploy/self-host/README.md`](deploy/self-host/README.md) to initialize and run it.
+
+> **Running behind a reverse proxy?** Set `"trustedProxies": ["172.18.0.1"]` (or your proxy IP) in `node.json` so per-IP rate limiting uses `X-Forwarded-For` instead of the proxy's address.
+>
+> **Enabling the games hub?** Add `"hub": {}` to `node.json` (the firehose is the `ident` block's PDS by default; `firehoseUrl` points at a relay's feed instead). `/hub/`, `/v1/games` and `/v1/activity` appear on the node's port.
+>
+> **Enabling `ident` (guest accounts/world)?** The node also requires `LIVEFIRE_CREDENTIALS_KEY` (32 bytes of base64, e.g. `openssl rand -base64 32`) in its environment — guest PDS passwords are stored AES-256-GCM encrypted, and the node fails closed without the credentials key (docs/identity.md → "Credential custody").
 
 ---
 
@@ -143,22 +216,26 @@ with Dart and adding optional Bluesky sign-in or Supabase.
 
 | Guide | What it covers |
 | :--- | :--- |
+| [Glossary](apps/site/src/content/docs/docs/glossary.md) | Roles, services, publishing, and AT Protocol terminology |
+| [Sample installation](apps/site/src/content/docs/docs/sample-installation.md) | Hosted room workers, game API keys, and local walkthroughs |
 | [Wire protocol](docs/protocol.md) | Handshake, fixed-step ticks, baseline/delta replication, social frames, close codes |
 | [Control-plane HTTP API](docs/control_plane_api.md) | `/v1/rooms` lifecycle, API key scoping, one-time join tokens, error format |
 | [Room templates](docs/room_templates.md) | `relay` and `physics` JSON schemas, quotas, input protocol, snapshots |
-| [Identity](docs/identity.md) | Guest tokens, AT Protocol OAuth sign-in, DID-bound bans/profiles, device accounts and recovery |
+| [Identity](docs/identity.md) | Guest tokens, AT Protocol OAuth sign-in, DID-bound bans/profiles, guest identity ladder, credential custody, Bluesky↔guest linking |
+| [Games hub](docs/games_hub.md) | The catalog record in the developer's repo, the firehose index, `/v1/games`, `/v1/activity`, `/hub/`, "playing now", `HubPublisher` |
 
 ---
 
 ## Developing & testing
 
 ```sh
-(cd packages/protocol && dart analyze && dart test)
-(cd packages/client && dart analyze && dart test)
-(cd packages/atproto_identity && dart analyze && dart test)
-(cd packages/server_sdk && dart analyze && dart test)
-(cd packages/atproto_server && dart analyze && dart test)
-(cd packages/node && dart analyze && dart test)
-(cd sdk/typescript && npm test)
-(cd packages/client && dart compile js tool/web_compile_smoke.dart)
+(cd packages/livefire && dart analyze && dart test)
+(cd packages/livefire_server && dart analyze && dart test)
+(cd apps/livefire_node && dart analyze && dart test)
+(cd sdk/typescript && dart pub get && npm run build && npm test)
+(cd packages/livefire && dart compile js tool/web_compile_smoke.dart -o /tmp/livefire.js)
+(cd packages/livefire && dart compile wasm tool/web_compile_smoke.dart -o /tmp/livefire.wasm)
+(cd packages/livefire_publishing && dart compile js tool/compile_smoke.dart -o /tmp/livefire-hub.js && dart compile wasm tool/compile_smoke.dart -o /tmp/livefire-hub.wasm)
+node tool/check-hub.cjs   # the games hub gauntlet (local rig: node.json with ident + hub, apps/publisher built and served)
+dart tool/check_dependencies.dart
 ```

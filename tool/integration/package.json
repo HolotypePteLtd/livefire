@@ -1,0 +1,7 @@
+{
+  "name": "livefire-integration",
+  "private": true,
+  "devDependencies": {
+    "playwright": "1.65.1"
+  }
+}

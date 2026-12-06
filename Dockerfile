@@ -4,27 +4,18 @@
 # Build:
 #   docker build -t rooms-node .
 #
-# Multi-stage: dart:stable builds the AOT bundle (including the native
-# ReactPhysics3D library via the package's build hook), debian:slim runs it
-# as an unprivileged user.
+# Build the Dart node and run it as an unprivileged user.
 
 FROM dart:stable AS build
 
-# The reactphysics3d_dart build hook compiles its C bridge via
-# native_toolchain_c, which on linux x64 resolves the compiler as clang
-# by name (gcc, g++ and CC are not consulted) — so clang is REQUIRED:
-# installing gcc without clang fails the build.
-RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates clang cmake g++ gcc git \
-    && rm -rf /var/lib/apt/lists/*
-
 WORKDIR /app
-COPY packages ./packages
+COPY packages/livefire ./packages/livefire
+COPY packages/livefire_publishing ./packages/livefire_publishing
+COPY packages/livefire_server ./packages/livefire_server
+COPY apps/livefire_node ./apps/livefire_node
 
-WORKDIR /app/packages/node
+WORKDIR /app/apps/livefire_node
 RUN dart pub get
-# AOT bundle: bin/node + lib/libreactphysics3d_dart.so, linked by the
-# package's own build hooks (keep the bundle layout intact in the runtime).
 RUN dart build cli -o /tmp/out
 
 # --- Runtime ---------------------------------------------------------------

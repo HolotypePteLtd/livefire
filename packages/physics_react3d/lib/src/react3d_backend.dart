@@ -4,12 +4,12 @@ import 'dart:typed_data';
 import 'package:reactphysics3d_dart/reactphysics3d_dart.dart'
     hide Ray, Transform;
 import 'package:reactphysics3d_dart/reactphysics3d_dart.dart' as rp3d;
-import 'package:server_sdk/server_sdk.dart';
+import 'package:livefire_server/livefire_server.dart';
 
 /// The reactphysics3d_dart implementation of [PhysicsBackend] for physics
 /// room templates. Engine binding only: world building from the validated
 /// config schema, player body management, stepping and pose reads. Every
-/// game and validation decision lives in `server_sdk`.
+/// game and validation decision lives in `livefire_server`.
 ///
 /// ## Conventions
 ///

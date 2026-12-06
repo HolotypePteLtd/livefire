@@ -1,0 +1,9 @@
+{
+  "name": "livefire-web-publisher",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@atproto/oauth-client-browser": "0.5.19",
+    "esbuild": "0.28.2"
+  }
+}

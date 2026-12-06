@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#141713" />
+    <title>Sign in to publish · Livefire</title>
+    <link rel="stylesheet" href="publisher.css" />
+    <script defer src="publisher.dart.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to publisher</a>
+    <header>
+      <div class="bar">
+        <a class="brand" href="/" aria-label="Livefire home"
+          ><span aria-hidden="true">✳</span> Livefire</a
+        >
+        <nav aria-label="Main navigation">
+          <a id="hubLink" href="/">Play games</a
+          ><a href="/developers/">Developers</a
+          ><a href="/publish/" aria-current="page">Publisher</a>
+        </nav>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <noscript
+        ><p>
+          Enable JavaScript to choose files and publish from this browser. You
+          can <a href="/">browse games</a> without it.
+        </p></noscript
+      >
+      <section id="accountGate" aria-labelledby="accountTitle">
+        <h1 id="accountTitle">Sign in to publish</h1>
+        <p class="intro">Choose the account that will own your game.</p>
+        <form id="atLogin" class="signin-method">
+          <label for="atHandle">Bluesky or AT Protocol handle</label>
+          <input id="atHandle" autocomplete="username" autocapitalize="none" required placeholder="yourname.bsky.social" />
+          <button class="primary" type="submit">Continue with Bluesky or AT Protocol</button>
+        </form>
+        <form id="hostedSetup" hidden class="signin-method"><label for="hostedHandle">Choose a Livefire publisher handle</label>
+          <input id="hostedHandle" required maxlength="63" placeholder="your-studio" />
+          <small>The installation’s account domain is added to this name.</small>
+          <button class="primary">Create my hosted publisher</button></form>
+        <button type="button" class="secondary" id="resumeHosted" hidden>Use my Livefire publisher</button>
+        <div id="providerButtons" class="actions"></div>
+        <form id="emailForm" hidden><label for="loginEmail">Email address</label><input id="loginEmail" type="email" autocomplete="email" required />
+          <label hidden>Email code<input id="loginCode" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{8}" disabled required /></label>
+          <button class="secondary">Send sign-in code</button></form>
+        <p id="loginStatus" class="notice" role="status"></p>
+        <p><a href="/developers/publisher-accounts/">How publisher accounts and game ownership work</a></p>
+      </section>
+      <div id="publisherView" hidden>
+      <div class="heading">
+        <div>
+          <h1 id="title" tabindex="-1">Publish a game</h1>
+          <p class="intro" id="intro">
+            Publish a browser game from a folder, or list one you already host.
+          </p>
+        </div>
+        <span id="phase">Draft</span>
+      </div>
+      <section class="publisher-account" aria-labelledby="accountStatus">
+        <div>
+          <h2 id="accountStatus">Publisher account</h2>
+          <p id="accountSummary"></p>
+        </div>
+        <div class="actions">
+          <button class="text" id="linkLogin" hidden>Add a sign-in method</button>
+          <button class="secondary" id="changePublisher">Change publishing account</button>
+          <button class="text" id="accountOut">Sign out</button>
+        </div>
+      </section>
+      <form id="publisherChoice" class="signin-method" hidden>
+        <label for="publisherHandle">Publish under another AT Protocol handle</label>
+        <input id="publisherHandle" required autocomplete="off" placeholder="studio.example.com" />
+        <button class="primary">Authorize publishing</button>
+        <button type="button" id="useHosted" class="secondary" hidden>Use my Livefire publisher</button>
+        <p id="choiceStatus" role="status"></p>
+      </form>
+      <div class="layout">
+        <section class="editor" aria-labelledby="panelTitle">
+          <div class="section-head">
+            <h2 tabindex="-1" id="panelTitle">Game listing</h2>
+          </div>
+          <section id="idea">
+            <label for="pitch">What do you want to make?</label>
+            <textarea
+              id="pitch"
+              rows="5"
+              maxlength="2400"
+              placeholder="Two players grow a garden together. Each turn, plant a seed or water one. The first sunflower to bloom wins."
+            ></textarea>
+            <label class="check"
+              ><input type="checkbox" id="multiplayer" /> Include multiplayer in
+              the first prototype</label
+            >
+            <button id="copyBrief" class="primary" type="button" disabled>
+              Copy build prompt
+            </button>
+            <p class="help">
+              Paste the prompt into your coding agent. Play its first version
+              locally, then tell it what to change.
+            </p>
+            <button id="toListing" class="text" type="button">
+              Publish my game folder →
+            </button>
+          </section>
+          <form id="details" hidden>
+            <label for="name">Game name</label
+            ><input
+              id="name"
+              required
+              maxlength="64"
+              placeholder="The name players will see"
+            />
+            <label for="tagline">Tagline <small>Optional</small></label
+            ><input
+              id="tagline"
+              maxlength="160"
+              placeholder="Describe the game in one line"
+            />
+            <section id="hosting">
+              <h3>Upload a game folder</h3>
+              <p>
+                Choose the folder containing your HTML, scripts and assets.
+                Your publishing account stores the game code. Livefire stores the artwork, audio, and other assets and gives you one play link.
+              </p>
+              <details><summary>Add a private worker to my game</summary>
+                <label for="workerPrompt">Instructions for your coding agent</label>
+                <textarea id="workerPrompt" rows="5" readonly></textarea>
+                <button class="secondary" type="button" id="copyWorkerPrompt">Copy worker instructions</button>
+                <output id="workerCopyStatus" role="status"></output>
+              </details>
+              <label for="buildFolder">Game folder</label>
+              <input
+                type="file"
+                id="buildFolder"
+                disabled
+                aria-describedby="buildSummary"
+                webkitdirectory
+                multiple
+              />
+              <label for="buildEntry">Entry page</label>
+              <select id="buildEntry"></select>
+              <p id="buildSummary" role="status"></p>
+              <button type="button" class="secondary" id="uploadBuild" disabled>
+                Upload and preview
+              </button>
+              <a
+                class="text"
+                id="buildPreview"
+                target="_blank"
+                rel="noopener noreferrer"
+                hidden
+                >Open build preview ↗</a
+              >
+              <button id="downloadRelease" class="text" type="button" hidden>Download release (.zip)</button>
+            </section>
+            <button type="button" id="previousBuild" class="text" hidden>
+              Review previous build
+            </button>
+            <details>
+              <summary>Use an existing game link</summary>
+              <label for="url">HTTPS address</label
+              ><input id="url" type="url" placeholder="https://" />
+            </details>
+            <label for="tags"
+              >Tags <small>Optional · comma-separated</small></label
+            ><input id="tags" placeholder="Strategy, multiplayer" />
+            <label for="art">Cover image <small>Optional</small></label>
+            <div class="upload">
+              <input
+                id="art"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                aria-describedby="artHint"
+              /><button id="clearArt" class="text" type="button" hidden>
+                Remove
+              </button>
+            </div>
+            <small id="artHint">PNG, JPEG or WebP, up to 256 KiB.</small>
+            <button class="primary" type="submit">
+              Review listing <span aria-hidden="true">→</span>
+            </button>
+          </form>
+          <section id="review" hidden>
+            <dl>
+              <dt>Game preview</dt>
+              <dd>
+                <a id="testUrl" target="_blank" rel="noopener noreferrer"></a>
+              </dd>
+              <dt>Publisher</dt>
+              <dd id="owner">Publisher connection pending</dd>
+            </dl>
+            <p class="help">
+              The listing belongs to your publisher account. You can update or
+              remove it from any device where you sign in.
+            </p>
+            <label class="check"
+              ><input type="checkbox" id="played" /> I opened the play URL and
+              could start a game.</label
+            >
+            <div class="actions">
+              <button id="publish" class="primary" disabled>Publish game</button
+              ><button class="secondary" id="back">Edit draft</button>
+            </div>
+          </section>
+          <section id="result" hidden>
+            <p id="resultText"></p>
+            <a id="playGame" target="_blank" rel="noopener noreferrer"
+              >Play game ↗</a
+            >
+            <dl>
+              <dt>Listing ID</dt>
+              <dd id="uri"></dd>
+            </dl>
+            <div class="actions">
+              <a
+                id="publicLink"
+                hidden
+                target="_blank"
+                rel="noopener"
+                class="primary"
+                >View game directory</a
+              ><button class="secondary" id="verify">Check directory</button
+              ><button class="secondary" id="edit">Edit listing</button>
+            </div>
+            <details>
+              <summary>Remove listing</summary>
+              <p>
+                Remove this entry from the public directory and withdraw its
+                Livefire play link.
+              </p>
+              <button class="danger" id="remove">Confirm removal</button>
+            </details>
+          </section>
+          <button id="toIdea" class="text" type="button" hidden>
+            Start with a game idea
+          </button>
+          <p class="notice" id="notice" role="status" aria-live="polite"></p>
+          <button type="button" class="text" id="retry" hidden>
+            Retry connection
+          </button>
+        </section>
+        <aside aria-label="Project preview">
+          <section id="briefPanel">
+            <h2>Your build prompt</h2>
+            <div class="brief-card">
+              <pre id="briefText" tabindex="0" aria-label="Build prompt"></pre>
+            </div>
+          </section>
+          <div id="listingPreview" hidden>
+            <h2>Directory preview</h2>
+            <article class="card">
+              <div id="picture">
+                <span id="initial" aria-hidden="true">◇</span
+                ><img id="image" alt="" hidden />
+              </div>
+              <div class="card-body">
+                <h3 id="previewName">Your game</h3>
+                <p id="previewTagline"></p>
+                <div id="chips"></div>
+                <div class="destination">
+                  <span id="domain">Play URL</span
+                  ><span aria-hidden="true">↗</span>
+                </div>
+              </div>
+            </article>
+          </div>
+          <p id="saved" role="status">Drafts stay in this browser.</p>
+          <div class="library">
+            <label for="drafts">Your listings on this device</label>
+            <div>
+              <select id="drafts"></select
+              ><button class="secondary" id="newGame">New draft</button>
+            </div>
+          </div>
+          <section class="library" id="publishedLibrary">
+            <button class="secondary" id="publishedLoad">
+              Find my published games
+            </button>
+            <p class="help" role="status" id="publishedStatus"></p>
+            <ul id="publishedList"></ul>
+            <button class="text" id="publishedMore" hidden>
+              Load more games
+            </button>
+          </section>
+        </aside>
+      </div>
+      </div>
+    </main>
+  </body>
+</html>

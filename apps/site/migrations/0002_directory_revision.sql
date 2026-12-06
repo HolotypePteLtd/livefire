@@ -1,0 +1,1 @@
+ALTER TABLE external_games ADD COLUMN revision TEXT NOT NULL DEFAULT '';

@@ -1,0 +1,59 @@
+{
+  "lexicon": 1,
+  "id": "dev.livefire.game.activity",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "tid",
+      "description": "An activity event for a published game.",
+      "record": {
+        "type": "object",
+        "required": [
+          "game",
+          "kind",
+          "title",
+          "at"
+        ],
+        "properties": {
+          "game": {
+            "type": "ref",
+            "ref": "com.atproto.repo.strongRef",
+            "description": "The catalog record this activity belongs to (at://<developer>/dev.livefire.game.catalog/<tid> and its CID)."
+          },
+          "kind": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "description": "The game's own verb: result, publish, achievement, season\u2026"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 400
+          },
+          "players": {
+            "type": "array",
+            "maxLength": 16,
+            "items": {
+              "type": "string",
+              "format": "did"
+            },
+            "description": "Who took part, when the record should name them."
+          },
+          "spectateUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "at": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    }
+  }
+}

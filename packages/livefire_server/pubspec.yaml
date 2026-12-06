@@ -1,0 +1,31 @@
+name: livefire_server
+description: >-
+  The Livefire embedder SDK: native networking (the dedicated room
+  server and multi-room listener), room lifecycle and admission, stores
+  (SQLite), guest identity and credential custody,
+  PDS I/O, the world event index, the developer panel, the Dart admin
+  client and the relay/physics template definitions. Uses the Livefire
+  player and publishing SDKs.
+version: 0.1.0
+homepage: https://github.com/HolotypePteLtd/livefire
+publish_to: none
+environment:
+  sdk: ^3.12.0
+dependencies:
+  atproto: ^2.5.2
+  atproto_core: ^2.4.1
+  atproto_identity: ^0.6.0
+  atproto_oauth: ^0.8.3
+  crypto: ^3.0.0
+  image: ^4.5.0
+  http: ^1.4.0
+  multiformats: ^1.4.0
+  pointycastle: ^4.0.0
+  sqlite3: ^2.4.0
+  livefire:
+    path: ../livefire
+  livefire_publishing:
+    path: ../livefire_publishing
+dev_dependencies:
+  test: ^1.25.6
+  lints: ^6.0.0

@@ -1,0 +1,16 @@
+name: livefire_publishing
+description: Livefire game catalogs, directory reads, and hosted release publishing.
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: ^3.12.0
+dependencies:
+  at_primitives: ^1.2.0
+  atproto: ^2.5.2
+  atproto_core: ^2.4.1
+  crypto: ^3.0.0
+  http: ^1.4.0
+  multiformats: ^1.4.0
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.6

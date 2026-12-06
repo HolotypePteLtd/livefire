@@ -9,7 +9,7 @@
  *    drop, and clean leave. The server is spawned here and exits when
  *    its stdin closes.
  *
- * 2. The full rooms node (packages/node — the same node software the
+ * 2. The full rooms node (apps/livefire_node — the same node software the
  *    hosted service runs), driven the hosted way: create a room and mint
  *    join tokens over the HTTP API, join with the SDK passing the
  *    one-time joinToken (it travels as `?token=` on the /play URL and
@@ -30,19 +30,23 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createHmac, randomBytes } from 'node:crypto';
 import path from 'node:path';
+import process from 'node:process';
 
-import { Livefire, Openfire } from '../src/index.ts';
-import type { Room, RoomEvent } from '../src/index.ts';
+import { Livefire } from 'livefire-sdk';
+import { admin } from 'livefire-sdk/admin';
+import type { Room, RoomEvent } from 'livefire-sdk';
 import {
   deviceAccount,
   generateRecoveryKeyPair,
   memoryStorage,
   openKeystore,
-} from '../src/index.ts';
+} from 'livefire-sdk';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const counterDir = path.resolve(here, '../../../examples/counter');
-const nodeDir = path.resolve(here, '../../../packages/node');
+const nodeDir = path.resolve(here, '../../../apps/livefire_node');
+/** A fixed 32-byte operator key for the credential-custody gate. */
+const TEST_CREDENTIALS_KEY = 'IqUM6VHeimUSQrCQalRLXIVX/BDGC2OdplwsDZr8bDI=';
 const PORT = 18791;
 const NODE_PORT = 18792;
 const API_KEY = 'sk_ts_sdk_integration';
@@ -185,10 +189,10 @@ const PDS_ADMIN_PASSWORD = 'ts-fixture-admin-pw';
 function startFakePds(): Promise<{
   uri: string;
   stop(): Promise<void>;
-  created: { handle: string; password: string }[];
+  created: { handle: string; password: string; email?: string }[];
   inviteMints: number;
 }> {
-  const created: { handle: string; password: string }[] = [];
+  const created: { handle: string; password: string; email?: string }[] = [];
   const handles = new Set<string>();
   const inviteCodes = new Set<string>();
   const state = { inviteMints: 0 };
@@ -226,8 +230,18 @@ function startFakePds(): Promise<{
       const parsed = JSON.parse(body) as {
         handle: string;
         password: string;
+        email?: string;
         inviteCode: string;
       };
+      // Live smoke test: the reference PDS REQUIRES e-mail.
+      if (typeof parsed.email !== 'string' || parsed.email === '') {
+        response.writeHead(400, { 'Content-Type': 'application/json' });
+        response.end(JSON.stringify({
+          error: 'InvalidRequest',
+          message: 'Email is required',
+        }));
+        return;
+      }
       if (!inviteCodes.delete(parsed.inviteCode ?? '')) {
         response.writeHead(400, { 'Content-Type': 'application/json' });
         response.end(JSON.stringify({
@@ -249,11 +263,17 @@ function startFakePds(): Promise<{
         return;
       }
       handles.add(parsed.handle);
-      created.push({ handle: parsed.handle, password: parsed.password });
+      created.push({
+        handle: parsed.handle,
+        password: parsed.password,
+        email: parsed.email,
+      });
       response.writeHead(200, { 'Content-Type': 'application/json' });
       response.end(JSON.stringify({
         did: `did:plc:device${handles.size}`,
         handle: parsed.handle,
+        accessJwt: `fake-access-${handles.size}`,
+        refreshJwt: `fake-refresh-${handles.size}`,
       }));
     });
   });
@@ -273,7 +293,7 @@ function startFakePds(): Promise<{
   });
 }
 
-/** Spawns the real rooms node (packages/node) with the panel enabled:
+/** Spawns the real rooms node (apps/livefire_node) with the panel enabled:
  * guest rooms plus a panel admin DID (atproto wired so the panel is
  * 'enabled'; no real entryway is ever contacted — this test owns the node
  * secret and mints its panel session directly, like the operator would).
@@ -321,7 +341,16 @@ async function startNode(options: {
   const child = spawn(
     'dart',
     ['run', 'bin/node.dart', '--config', configPath],
-    { cwd: nodeDir, stdio: ['pipe', 'pipe', 'pipe'] },
+    {
+      cwd: nodeDir,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      // Guest credential custody: the node fails closed without an
+      // operator key when ident is enabled (docs/identity.md).
+      env: {
+        ...process.env,
+        LIVEFIRE_CREDENTIALS_KEY: TEST_CREDENTIALS_KEY,
+      },
+    },
   );
   let text = '';
   const ready = new Promise<void>((resolve, reject) => {
@@ -387,7 +416,6 @@ test('join, chat, command, snapshot and resume against the real server', async (
   const server = await startServer();
   try {
     // ---- Join: handshake + welcome + initial snapshot ----------------
-    assert.equal(Openfire, Livefire);
     const sam = await Livefire.join({
       host: `http://127.0.0.1:${PORT}`,
       roomKey: 'demo-room',
@@ -399,7 +427,7 @@ test('join, chat, command, snapshot and resume against the real server', async (
     assert.equal(count(sam.state, 'p1'), 0);
     assert.ok(sam.resumeToken, 'resume token received');
 
-    const ada = await Openfire.join({
+    const ada = await Livefire.join({
       host: `http://127.0.0.1:${PORT}`,
       roomKey: 'demo-room',
       name: 'Ada',
@@ -463,10 +491,10 @@ test('join, chat, command, snapshot and resume against the real server', async (
 
     // ---- Clean leave ---------------------------------------------------
     await sam.close();
-    await ada.close();
     await waitFor('Ada sees Sam gone after leave', () =>
       ada.roster.members.every((m) => m.id !== 'p1'),
     );
+    await ada.close();
   } finally {
     await server.stop();
   }
@@ -506,7 +534,7 @@ test('hosted shape: API-created room, joinToken in the URL, chat and deltas', as
     assert.match(room['creatorToken'] as string, /^ct_/);
 
     // ---- Join with the SDK: the one-time token rides the URL (?token=).
-    const sam = await Openfire.join({
+    const sam = await Livefire.join({
       host: `http://127.0.0.1:${NODE_PORT}`,
       roomKey: room['roomKey'] as string,
       joinToken: room['joinToken'] as string,
@@ -520,7 +548,7 @@ test('hosted shape: API-created room, joinToken in the URL, chat and deltas', as
     // by roomId over the API.
     const minted = await api('POST', `/v1/rooms/${room['roomId']}/tokens`, {});
     assert.match(minted['joinToken'] as string, /^jt_/);
-    const ada = await Openfire.join({
+    const ada = await Livefire.join({
       host: `http://127.0.0.1:${NODE_PORT}`,
       roomKey: room['roomKey'] as string,
       joinToken: minted['joinToken'] as string,
@@ -560,7 +588,7 @@ test('hosted shape: API-created room, joinToken in the URL, chat and deltas', as
 
     // ---- The gate is real: a bogus token never upgrades ----------------
     await assert.rejects(() =>
-      Openfire.join({
+      Livefire.join({
         host: `http://127.0.0.1:${NODE_PORT}`,
         roomKey: room['roomKey'] as string,
         joinToken: 'jt_bogus.deadbeef',
@@ -580,7 +608,7 @@ test('admin namespace: create, mint, join by url, list, delete, revocation', asy
 
   try {
     // The documented minimal integration, backend edition.
-    const of = Openfire.admin(API_KEY, `http://127.0.0.1:${NODE_PORT}`);
+    const of = admin(API_KEY, `http://127.0.0.1:${NODE_PORT}`);
     const room = await of.createRoom({ template: 'relay', capacity: 16 });
     assert.match(room.roomId, /^rm_/);
     assert.match(room.joinToken, /^jt_/);
@@ -603,7 +631,7 @@ test('admin namespace: create, mint, join by url, list, delete, revocation', asy
     assert.equal(createdKey.status, 201);
     const panelKey = createdKey.json.key as string;
     assert.match(panelKey, /^sk_/);
-    const withPanelKey = Openfire.admin(
+    const withPanelKey = Livefire.admin(
       panelKey,
       `http://127.0.0.1:${NODE_PORT}`,
     );
@@ -626,12 +654,12 @@ test('admin namespace: create, mint, join by url, list, delete, revocation', asy
     // Mint for a second player and join by url — the client edition.
     const { joinToken } = await of.mintToken(room, 'Ada');
     assert.match(joinToken, /^jt_/);
-    const sam = await Openfire.join({
+    const sam = await Livefire.join({
       url: room.url,
       joinToken: room.joinToken,
       name: 'Sam',
     });
-    const ada = await Openfire.join({
+    const ada = await Livefire.join({
       url: `${room.url}?token=${joinToken}`, // token carried by the url
       name: 'Ada',
     });
@@ -681,6 +709,81 @@ test('admin namespace: create, mint, join by url, list, delete, revocation', asy
   }
 });
 
+test('managed-node reconnect mints a fresh one-time ticket', async () => {
+  const server = await startNode();
+
+  try {
+    // A managed room whose ticket is one-time (the store-backed
+    // ledger): exactly the resume-gap setup from the review — a
+    // reconnect that reuses the token is refused before resume.
+    const room = await api('POST', '/v1/rooms', {
+      template: 'relay',
+      config: {
+        version: 1,
+        template: 'relay',
+        capacity: 16,
+        chat: true,
+        maxRows: 64,
+        totalBytes: 32768,
+        playerKeys: {
+          pose: { maxBytes: 256, publishesPerSecond: 10 },
+        },
+        roomKeys: {
+          phase: { maxBytes: 64, publishesPerSecond: 1 },
+        },
+      },
+    });
+    const roomId = room['roomId'] as string;
+
+    let mints = 0;
+    const sam = await Livefire.join({
+      host: `http://127.0.0.1:${NODE_PORT}`,
+      roomKey: room['roomKey'] as string,
+      joinToken: room['joinToken'] as string, // consumed by this join
+      name: 'Sam',
+      // The game backend's admission: mint a fresh one-time ticket
+      // whenever the SDK needs to re-open the socket.
+      refreshJoinToken: async () => {
+        mints += 1;
+        const minted = await api(
+          'POST',
+          `/v1/rooms/${roomId}/tokens`,
+          {},
+        );
+        return minted['joinToken'] as string;
+      },
+    });
+    assert.equal(sam.playerId, 'p1');
+
+    const reconnected = new Promise((resolve) =>
+      sam.onEvent(function onEvent(e) {
+        if (e.kind === 'reconnected') resolve(e);
+      }),
+    );
+    sam.dropConnection(); // no leave frame; the ticket is spent
+    const again = (await reconnected) as { id: string };
+    assert.equal(again.id, 'p1', 'same player id after the managed reconnect');
+    assert.ok(mints >= 1, 'a fresh ticket was minted');
+
+    // The reconnected session still works: publish and watch it land.
+    sam.command({
+      type: 'publish',
+      key: 'pose',
+      value: { x: 4.5, y: 0, z: 0 },
+    });
+    await waitFor('the pose replicates after reconnect', () => {
+      const players = (sam.state?.['players'] ?? {}) as Record<
+        string,
+        Record<string, { x?: number }>
+      >;
+      return players['p1']?.['pose']?.['x'] === 4.5;
+    });
+    await sam.close();
+  } finally {
+    await server.stop();
+  }
+});
+
 test('device accounts: create, play, lose state, recover same did; wrong key fails', async () => {
   const pds = await startFakePds();
   const server = await startNode({
@@ -725,6 +828,12 @@ test('device accounts: create, play, lose state, recover same did; wrong key fai
     assert.equal(pds.inviteMints, 1);
     assert.deepEqual(pds.created.map((c) => c.handle), [account.handle]);
     assert.ok(pds.created[0]!.password.length >= 24);
+    // The generated e-mail: deterministic, handle-derived, reserved-
+    // invalid domain (never a real mailbox).
+    assert.match(
+      pds.created[0]!.email ?? '',
+      /^anon-[a-z2-9]{6}@guest\.openfire\.invalid$/,
+    );
 
     // ---- Play: same Room surface as join() ----------------------------
     const game = await account.joinRoom({

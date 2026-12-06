@@ -1,0 +1,15 @@
+name: livefire_node
+description: >-
+  Livefire Node provides room management, player identity, and WebSockets.
+  Embedded nodes can supply their own room physics backend.
+version: 0.1.0
+homepage: https://github.com/HolotypePteLtd/livefire
+publish_to: none
+environment:
+  sdk: ^3.12.0
+dependencies:
+  livefire_server:
+    path: ../../packages/livefire_server
+dev_dependencies:
+  test: ^1.25.6
+  lints: ^6.0.0

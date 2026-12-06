@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:physics_react3d/physics_react3d.dart';
-import 'package:server_sdk/server_sdk.dart'
+import 'package:livefire_server/livefire_server.dart'
     show MovementTemplateAuthority, MovementRoomConfig;
 import 'package:test/test.dart';
 

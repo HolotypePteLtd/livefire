@@ -1,0 +1,88 @@
+{
+  "lexicon": 1,
+  "id": "dev.livefire.game.match",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "required": [
+          "scope",
+          "release",
+          "moduleHash",
+          "sequence",
+          "referee",
+          "profile",
+          "state",
+          "status",
+          "receipt",
+          "build",
+          "moduleCid",
+          "abi"
+        ],
+        "properties": {
+          "scope": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "release": {
+            "type": "string",
+            "format": "cid"
+          },
+          "moduleHash": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "sequence": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "referee": {
+            "type": "string",
+            "format": "did"
+          },
+          "profile": {
+            "type": "string",
+            "knownValues": [
+              "integer-v1"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "maxLength": 16384
+          },
+          "status": {
+            "type": "string",
+            "knownValues": [
+              "active",
+              "paused",
+              "closed"
+            ]
+          },
+          "receipt": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "resource": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "build": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "moduleCid": {
+            "type": "string",
+            "format": "cid"
+          },
+          "abi": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          }
+        }
+      }
+    }
+  }
+}

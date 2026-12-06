@@ -1,0 +1,107 @@
+{
+  "lexicon": 1,
+  "id": "dev.livefire.game.catalog",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "tid",
+      "description": "A game listed in the Livefire games hub. The record lives in the developer's own repository; Livefire indexes it, never owns it. Updating the record re-publishes in place (same key); deleting it removes the game from the hub (the index keeps a tombstone).",
+      "record": {
+        "type": "object",
+        "required": [
+          "name",
+          "playUrl",
+          "updatedAt"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "tagline": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "playUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "Public HTTPS entry point for the game."
+          },
+          "spectateUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "A read-only page for a live or finished game, when the game has one."
+          },
+          "icon": {
+            "type": "blob",
+            "accept": [
+              "image/png",
+              "image/webp",
+              "image/jpeg"
+            ],
+            "maxSize": 262144,
+            "description": "Square cover art, shown on the hub card."
+          },
+          "screenshots": {
+            "type": "array",
+            "maxLength": 8,
+            "items": {
+              "type": "blob",
+              "accept": [
+                "image/png",
+                "image/webp",
+                "image/jpeg"
+              ],
+              "maxSize": 1048576
+            }
+          },
+          "tags": {
+            "type": "array",
+            "maxLength": 8,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 24
+            }
+          },
+          "players": {
+            "type": "ref",
+            "ref": "#players"
+          },
+          "version": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "datetime"
+          },
+          "build": {
+            "type": "ref",
+            "ref": "com.atproto.repo.strongRef",
+            "description": "Versioned static build in the publisher\u2019s repository."
+          }
+        }
+      }
+    },
+    "players": {
+      "type": "object",
+      "description": "How many players one room holds.",
+      "properties": {
+        "min": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    }
+  }
+}

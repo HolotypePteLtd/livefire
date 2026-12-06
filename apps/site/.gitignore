@@ -1,0 +1,5 @@
+.dart_tool/
+build/
+public/directory.dart.js
+public/publish/
+agent-downloads/

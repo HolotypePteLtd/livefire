@@ -1,0 +1,24 @@
+name: livefire
+description: >-
+  The Livefire player SDK: the transport-neutral room engine (hubs,
+  authorities, snapshot/wire codecs, memory + BroadcastChannel
+  transports, room social), the resumable JSON room client with
+  WebSocket adapters for native and web, typed invitations and the
+  guest identity facade. No dart:io — compiles for the VM, web JS and
+  web Wasm. Desktop OAuth helpers live behind package:livefire/atproto.dart.
+version: 0.1.0
+homepage: https://github.com/HolotypePteLtd/livefire
+publish_to: none
+environment:
+  sdk: ^3.12.0
+dependencies:
+  atproto_oauth: ^0.8.3
+  http: ^1.4.0
+  pointycastle: ^4.0.0
+  web: ^1.1.1
+dev_dependencies:
+  atproto_identity: ^0.6.0
+  livefire_server:
+    path: ../livefire_server
+  test: ^1.25.6
+  lints: ^6.0.0
