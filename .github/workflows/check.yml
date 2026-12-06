@@ -3,43 +3,18 @@ on:
   push:
     branches: [master]
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 permissions:
   contents: read
 
 jobs:
-  agent:
-    name: Build agent publisher (${{ matrix.target }})
-    runs-on: ${{ matrix.host }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { host: macos-15, target: darwin-arm64 }
-          - { host: macos-15-intel, target: darwin-amd64 }
-          - { host: windows-11-arm, target: windows-arm64 }
-          - { host: windows-2025, target: windows-amd64 }
-    defaults:
-      run:
-        working-directory: apps/cli
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: dart-lang/setup-dart@v1
-        with:
-          sdk: 3.12.1
-          architecture: ${{ endsWith(matrix.target, 'arm64') && 'arm64' || 'x64' }}
-      - run: dart pub get
-      - run: dart run tool/bundle_agent.dart --target ${{ matrix.target }} --output build/agent
-      - uses: actions/upload-artifact@v4
-        with:
-          name: agent-${{ matrix.target }}
-          path: apps/cli/build/agent/*.zip
-          if-no-files-found: error
-
-  build:
-    needs: agent
+  dart:
+    name: Dart check & test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -48,12 +23,12 @@ jobs:
       - uses: dart-lang/setup-dart@v1
         with:
           sdk: 3.12.1
-      - run: dart tool/check_dependencies.dart
-      - uses: actions/download-artifact@v4
+      - uses: actions/cache@v4
         with:
-          pattern: agent-*
-          path: apps/site/agent-downloads
-          merge-multiple: true
+          path: ~/.pub-cache
+          key: pub-${{ runner.os }}-${{ hashFiles('**/pubspec.lock') }}
+          restore-keys: pub-${{ runner.os }}-
+      - run: dart tool/check_dependencies.dart
       - run: dart pub get && dart analyze
         working-directory: packages/livefire_hosting
       - run: dart pub get && dart analyze && dart test
@@ -87,6 +62,11 @@ jobs:
       - uses: dart-lang/setup-dart@v1
         with:
           sdk: 3.12.1
+      - uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ runner.os }}-${{ hashFiles('**/pubspec.lock') }}
+          restore-keys: pub-${{ runner.os }}-
       - run: npm ci
         working-directory: tool/integration
       - run: dart pub get
@@ -109,14 +89,54 @@ jobs:
       - uses: dart-lang/setup-dart@v1
         with:
           sdk: 3.12.1
+      - uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ runner.os }}-${{ hashFiles('apps/worker_runtime/pubspec.lock') }}
+          restore-keys: pub-${{ runner.os }}-
       - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/worker_runtime/wasm_host
       - run: cargo test --locked --manifest-path apps/worker_runtime/wasm_host/Cargo.toml
       - run: cargo build --locked --manifest-path apps/worker_runtime/wasm_host/Cargo.toml
       - run: dart pub get && dart analyze && dart test
         working-directory: apps/worker_runtime
 
+  agent:
+    name: Build agent publisher (${{ matrix.target }})
+    if: github.event_name != 'pull_request'
+    runs-on: ${{ matrix.host }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { host: macos-15, target: darwin-arm64 }
+          - { host: macos-15-intel, target: darwin-amd64 }
+          - { host: windows-11-arm, target: windows-arm64 }
+          - { host: windows-2025, target: windows-amd64 }
+    defaults:
+      run:
+        working-directory: apps/cli
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: 3.12.1
+          architecture: ${{ endsWith(matrix.target, 'arm64') && 'arm64' || 'x64' }}
+      - run: dart pub get
+      - run: dart run tool/bundle_agent.dart --target ${{ matrix.target }} --output build/agent
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agent-${{ matrix.target }}
+          path: apps/cli/build/agent/*.zip
+          if-no-files-found: error
+
   container:
     name: Build ${{ matrix.service }} image
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
