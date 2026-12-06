@@ -17,34 +17,19 @@ Future<({bool hosted, HostJson? game})> _inspect(
   if (pds == (env.text('ASSET_PDS_ORIGIN') ?? 'https://pds.example.com')) {
     return (hosted: true, game: null);
   }
-  final rpc = Uri.parse(pds)
-      .resolve('/xrpc/com.atproto.repo.getRecord')
-      .replace(
-        queryParameters: {
-          'repo': did,
-          'collection': catalogCollection,
-          'rkey': key,
-        },
-      );
-  final reply = await fetchWithoutRedirects(
-    rpc,
+  final row = await fetchPublicRecord(
+    pds,
+    did,
+    catalogCollection,
+    key,
     timeout: const Duration(seconds: 7),
+    maxBytes: 128 * 1024,
     transport: env.publicTransport,
   );
   const missing = (hosted: false, game: null);
-  if (reply.status == 404) return missing;
-  final row = hostObject(
-    jsonDecode(
-      utf8.decode(await publicBytes(reply.body, reply.headers, 128 * 1024)),
-    ),
-  );
-  if (reply.status == 400 && row?['error'] == 'RecordNotFound') return missing;
-  if (!reply.ok) throw StateError('Publisher repository unavailable.');
+  if (row == null) return missing;
   final uri = 'at://$did/$catalogCollection/$key';
-  if (row?['uri'] != uri || !validRecordCid(row?['cid'])) {
-    throw StateError('Unexpected repository reply.');
-  }
-  final value = hostObject(row?['value']);
+  final value = hostObject(row['value']);
   final name = value?['name'],
       tagline = value?['tagline'],
       tags = value?['tags'];
@@ -89,7 +74,7 @@ Future<({bool hosted, HostJson? game})> _inspect(
       'uri': uri,
       'did': did,
       'rkey': key,
-      'cid': row!['cid'],
+      'cid': row['cid'],
       'record': value,
       'name': name,
       'iconUrl': image(value!['icon']),

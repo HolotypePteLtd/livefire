@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:atproto/atproto.dart' as atp;
+import 'package:atproto_core/atproto_core.dart' as core;
 import 'package:livefire_publishing/livefire_publishing.dart';
 
 import 'livefire_hosting.dart';
@@ -52,28 +54,7 @@ Future<HostJson?> _lookup(
   String collection,
   String key, [
   HostTransport? transport,
-]) async {
-  final target = Uri.parse(pds)
-      .resolve('/xrpc/com.atproto.repo.getRecord')
-      .replace(
-        queryParameters: {'repo': did, 'collection': collection, 'rkey': key},
-      );
-  final reply = await fetchWithoutRedirects(
-    target,
-    timeout: const Duration(seconds: 12),
-    transport: transport,
-  );
-  if (reply.status == 404) return null;
-  final row = await _json(reply.body, reply.headers);
-  if (reply.status == 400 && row['error'] == 'RecordNotFound') return null;
-  if (!reply.ok ||
-      row['uri'] != 'at://$did/$collection/$key' ||
-      !validRecordCid(row['cid']) ||
-      hostObject(row['value'])?[r'$type'] != collection) {
-    throw StateError('Unexpected record.');
-  }
-  return row;
-}
+]) => fetchPublicRecord(pds, did, collection, key, transport: transport);
 
 class AssetUploads {
   AssetUploads(this._env, this._token);
@@ -130,27 +111,21 @@ class AssetUploads {
     }
   }
 
-  Future<HostJson> _write(String method, Object data) async {
+  Future<T> _withAuth<T>(Future<T> Function(atp.ATProto client) action) async {
     for (final retry in [false, true]) {
       final token = await _token(_env, retry);
-      final binary = data is Uint8List;
-      final reply = await fetchWithoutRedirects(
-        Uri.parse(_pds).resolve('/xrpc/com.atproto.repo.$method'),
-        method: 'POST',
+      final client = hostAtProto(
+        _pds,
+        did: _did,
+        accessToken: token,
         timeout: const Duration(seconds: 25),
-        headers: {
-          'authorization': 'Bearer $token',
-          'content-type': binary
-              ? 'application/octet-stream'
-              : 'application/json',
-        },
-        bodyBytes: binary ? data : null,
-        bodyText: binary ? null : jsonEncode(data),
         transport: _env.transport,
       );
-      if (reply.ok) return _json(reply.body, reply.headers);
-      await reply.drain();
-      if (reply.status != 401 || retry) break;
+      try {
+        return await action(client);
+      } on core.XRPCException catch (error) {
+        if (error.response.status.code != 401 || retry) break;
+      }
     }
     throw StateError('Asset repository refused the write.');
   }
@@ -166,17 +141,19 @@ class AssetUploads {
     var stored = await read();
     if (stored == null) {
       try {
-        final result = await _write('createRecord', {
-          'repo': _did,
-          'collection': collection,
-          'rkey': key,
-          'record': value,
-        });
+        final res = await _withAuth(
+          (client) => client.repo.createRecord(
+            repo: _did,
+            collection: collection,
+            rkey: key,
+            record: Map<String, dynamic>.from(value),
+          ),
+        );
         final uri = 'at://$_did/$collection/$key';
-        if (result['uri'] != uri || !validRecordCid(result['cid'])) {
+        if (res.data.uri.toString() != uri || !validRecordCid(res.data.cid)) {
           throw StateError('Unexpected write result.');
         }
-        return {'uri': uri, 'cid': result['cid'], 'value': value};
+        return {'uri': uri, 'cid': res.data.cid, 'value': value};
       } catch (_) {
         stored = await read();
         if (stored == null) rethrow;
@@ -342,7 +319,12 @@ class AssetUploads {
     // An immutable anchor preserves the uploaded blob if finalization stops.
     var stored = await _lookup(_pds, _did, _anchor, cid, _env.transport);
     if (stored == null) {
-      final blob = (await _write('uploadBlob', bytes))['blob'];
+      final blob = (await _withAuth(
+        (client) => client.repo.uploadBlob(
+          bytes: bytes,
+          $headers: {'content-type': 'application/octet-stream'},
+        ),
+      )).data.blob.toJson();
       if (!matches(blob)) {
         throw StateError('PDS returned different asset bytes.');
       }

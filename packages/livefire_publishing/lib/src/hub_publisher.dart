@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:atproto/atproto.dart' as atp;
+import 'package:atproto_core/atproto_core.dart' as core;
 import 'package:http/http.dart' as http;
 
 import 'catalog.dart';
@@ -48,9 +50,6 @@ final class HubCredentials {
   final String did;
   final Uri pdsUrl;
   final String accessToken;
-  Map<String, String> get _authHeaders => {
-    if (accessToken.isNotEmpty) 'authorization': 'Bearer $accessToken',
-  };
 }
 
 /// A record the developer's repository now holds.
@@ -163,33 +162,93 @@ final class HubPublisher {
     );
   }
 
-  /// Removes the game: deletes its catalog record (the hub tombstones it).
-  /// The reference PDS answers an empty 200, so only the status is read.
+  atp.ATProto _atp(HubCredentials who) {
+    final protocol = who.pdsUrl.scheme == 'http'
+        ? core.Protocol.http
+        : core.Protocol.https;
+    Future<http.Response> getClient(
+      Uri url, {
+      Map<String, String>? headers,
+    }) => _send(
+      http.Request('GET', url)..headers.addAll(headers ?? const {}),
+    );
+    Future<http.Response> postClient(
+      Uri url, {
+      Map<String, String>? headers,
+      Object? body,
+      Encoding? encoding,
+    }) {
+      final req = http.Request('POST', url)
+        ..headers.addAll(headers ?? const {});
+      if (body is List<int>) {
+        req.bodyBytes = body;
+      } else if (body is String) {
+        req.body = body;
+      }
+      return _send(req);
+    }
+
+    if (who.accessToken.isNotEmpty) {
+      return atp.ATProto.fromSession(
+        core.Session(
+          did: who.did,
+          handle: '',
+          accessJwt: who.accessToken,
+          refreshJwt: '',
+        ),
+        protocol: protocol,
+        service: who.pdsUrl.authority,
+        getClient: getClient,
+        postClient: postClient,
+      );
+    }
+    return atp.ATProto.anonymous(
+      protocol: protocol,
+      service: who.pdsUrl.authority,
+      getClient: getClient,
+      postClient: postClient,
+    );
+  }
+
+  Never _rethrowXrpc(core.XRPCException error) {
+    final status = error.response.status.code;
+    final code = error.response.data.error;
+    if (status == 401 || status == 403) {
+      throw HubAuthRequired(
+        code.isEmpty
+            ? 'The repository refused this token.'
+            : 'The repository refused this token ($code).',
+      );
+    }
+    if (code == 'InvalidSwap' || code == 'RecordAlreadyExists') {
+      throw const HubConflict();
+    }
+    throw HubException(
+      'The PDS refused the request ($status${code.isEmpty ? '' : ', $code'}).',
+      status: status,
+      code: code.isEmpty ? null : code,
+    );
+  }
+
+  /// Removes the game: deletes its catalog record via `package:atproto`.
   Future<void> unpublish(
     HubCredentials who,
     String rkey, {
     String? expectedCid,
   }) async {
-    final response = await _send(
-      http.Request(
-          'POST',
-          who.pdsUrl.resolve('/xrpc/com.atproto.repo.deleteRecord'),
-        )
-        ..headers.addAll({
-          ...who._authHeaders,
-          'content-type': 'application/json',
-        })
-        ..body = jsonEncode({
-          'repo': who.did,
-          'collection': catalogCollection,
-          'rkey': rkey,
-          'swapRecord': ?expectedCid,
-        }),
-    );
-    if (response.statusCode != 200) _json(response);
+    try {
+      await _atp(who).repo.deleteRecord(
+        repo: who.did,
+        collection: catalogCollection,
+        rkey: rkey,
+        swapRecord: expectedCid,
+      );
+    } on core.XRPCException catch (error) {
+      _rethrowXrpc(error);
+    }
   }
 
-  /// Uploads one static file. The PDS can sniff a more specific media type.
+  /// Uploads one static file via `package:atproto`.
   Future<Map<String, dynamic>> uploadBuildFile(
     HubCredentials who,
     Uint8List bytes,
@@ -197,27 +256,22 @@ final class HubPublisher {
     if (bytes.length > 16 * 1024 * 1024) {
       throw const FormatException('File exceeds 16 MiB.');
     }
-    final response = await _send(
-      http.Request(
-          'POST',
-          who.pdsUrl.resolve('/xrpc/com.atproto.repo.uploadBlob'),
-        )
-        ..headers.addAll({
-          ...who._authHeaders,
-          'content-type': 'application/octet-stream',
-        })
-        ..bodyBytes = bytes,
-    );
-    final blob = _json(response)['blob'];
-    if (blob is! Map<String, dynamic> ||
-        blob[r'$type'] != 'blob' ||
-        blob['size'] != bytes.length ||
-        blob['mimeType'] is! String ||
-        blob['ref'] is! Map ||
-        blob['ref'][r'$link'] is! String) {
-      throw const HubException('Unexpected file upload response.');
+    try {
+      final res = await _atp(who).repo.uploadBlob(
+        bytes: bytes,
+        $headers: {'content-type': 'application/octet-stream'},
+      );
+      final blob = res.data.blob.toJson();
+      if (blob['size'] != bytes.length ||
+          blob['mimeType'] is! String ||
+          blob['ref'] is! Map ||
+          (blob['ref'] as Map)[r'$link'] is! String) {
+        throw const HubException('Unexpected file upload response.');
+      }
+      return blob;
+    } on core.XRPCException catch (error) {
+      _rethrowXrpc(error);
     }
-    return blob;
   }
 
   /// The client hashes the manifest to obtain the key. Existing builds are read back
@@ -291,24 +345,21 @@ final class HubPublisher {
         'Images are PNG, WebP or JPEG, not ${image.mimeType}.',
       );
     }
-    final response = await _send(
-      http.Request(
-          'POST',
-          who.pdsUrl.resolve('/xrpc/com.atproto.repo.uploadBlob'),
-        )
-        ..headers.addAll({...who._authHeaders, 'content-type': image.mimeType})
-        ..bodyBytes = image.bytes,
-    );
-    final blob = _json(response)['blob'];
-    if (blob is! Map ||
-        blob[r'$type'] != 'blob' ||
-        blob['mimeType'] != image.mimeType ||
-        blob['size'] != image.bytes.length) {
-      throw const HubException(
-        'The PDS returned an unexpected blob descriptor.',
+    try {
+      final res = await _atp(who).repo.uploadBlob(
+        bytes: Uint8List.fromList(image.bytes),
+        $headers: {'content-type': image.mimeType},
       );
+      final blob = res.data.blob;
+      if (blob.mimeType != image.mimeType || blob.size != image.bytes.length) {
+        throw const HubException(
+          'The PDS returned an unexpected blob descriptor.',
+        );
+      }
+      return image.descriptor(blob.ref.link);
+    } on core.XRPCException catch (error) {
+      _rethrowXrpc(error);
     }
-    return image.descriptor(_link(blob));
   }
 
   Future<Map<String, dynamic>?> _read(
@@ -316,50 +367,56 @@ final class HubPublisher {
     String collection,
     String rkey,
   ) async {
-    final response = await _send(
-      http.Request(
-        'GET',
-        who.pdsUrl
-            .resolve('/xrpc/com.atproto.repo.getRecord')
-            .replace(
-              queryParameters: {
-                'repo': who.did,
-                'collection': collection,
-                'rkey': rkey,
-              },
-            ),
-      ),
-    );
-    if (response.statusCode == 404) return null;
-    Map<String, dynamic> body;
     try {
-      body = _json(response);
-    } on HubException catch (error) {
-      // The reference PDS answers a missing record with 400 RecordNotFound.
-      if (error.code == 'RecordNotFound') return null;
-      rethrow;
+      final res = await _atp(who).repo.getRecord(
+        repo: who.did,
+        collection: collection,
+        rkey: rkey,
+      );
+      final cid = res.data.cid;
+      if (cid == null || cid.isEmpty) {
+        throw const HubException('The PDS returned an unexpected record.');
+      }
+      return {'cid': cid, 'value': res.data.value};
+    } on core.XRPCException catch (error) {
+      if (error.response.status.code == 404 ||
+          error.response.data.error == 'RecordNotFound') {
+        return null;
+      }
+      _rethrowXrpc(error);
     }
-    final value = body['value'];
-    if (value is! Map<String, dynamic> || body['cid'] is! String) {
-      throw const HubException('The PDS returned an unexpected record.');
-    }
-    return {'cid': body['cid'], 'value': value};
   }
 
   Future<Map<String, dynamic>> _post(
     HubCredentials who,
     String method,
     Map<String, dynamic> body,
-  ) async => _json(
-    await _send(
-      http.Request('POST', who.pdsUrl.resolve('/xrpc/$method'))
-        ..headers.addAll({
-          ...who._authHeaders,
-          'content-type': 'application/json',
-        })
-        ..body = jsonEncode(body),
-    ),
-  );
+  ) async {
+    try {
+      if (method == 'com.atproto.repo.createRecord') {
+        final res = await _atp(who).repo.createRecord(
+          repo: body['repo'] as String,
+          collection: body['collection'] as String,
+          rkey: body['rkey'] as String?,
+          record: Map<String, dynamic>.from(body['record'] as Map),
+        );
+        return {'uri': res.data.uri.toString(), 'cid': res.data.cid};
+      }
+      if (method == 'com.atproto.repo.putRecord') {
+        final res = await _atp(who).repo.putRecord(
+          repo: body['repo'] as String,
+          collection: body['collection'] as String,
+          rkey: body['rkey'] as String,
+          record: Map<String, dynamic>.from(body['record'] as Map),
+          swapRecord: body['swapRecord'] as String?,
+        );
+        return {'uri': res.data.uri.toString(), 'cid': res.data.cid};
+      }
+      throw HubException('Unsupported XRPC method: $method');
+    } on core.XRPCException catch (error) {
+      _rethrowXrpc(error);
+    }
+  }
 
   Future<http.Response> _send(http.Request request) async {
     request.followRedirects = false;
@@ -377,40 +434,7 @@ final class HubPublisher {
       builder.takeBytes(),
       streamed.statusCode,
       headers: streamed.headers,
+      request: request,
     );
   }
-
-  static Map<String, dynamic> _json(http.Response response) {
-    Object? decoded;
-    try {
-      decoded = jsonDecode(utf8.decode(response.bodyBytes));
-    } on FormatException {
-      throw HubException(
-        'The PDS returned malformed JSON.',
-        status: response.statusCode,
-      );
-    }
-    if (response.statusCode == 200) {
-      return decoded is Map<String, dynamic> ? decoded : const {};
-    }
-    final error = decoded is Map ? decoded['error'] : null;
-    final code = error is String ? error : null;
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      throw HubAuthRequired(
-        code == null
-            ? 'The repository refused this token.'
-            : 'The repository refused this token ($code).',
-      );
-    }
-    if (code == 'InvalidSwap' || code == 'RecordAlreadyExists') {
-      throw const HubConflict();
-    }
-    throw HubException(
-      'The PDS refused the request (${response.statusCode}${code == null ? '' : ', $code'}).',
-      status: response.statusCode,
-      code: code,
-    );
-  }
-
-  static String _link(Map blob) => (blob['ref'] as Map)[r'$link'] as String;
 }

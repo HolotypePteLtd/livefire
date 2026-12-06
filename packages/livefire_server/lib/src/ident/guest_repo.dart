@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:atproto/atproto.dart' as atp;
+import 'package:atproto_core/atproto_core.dart' as core;
 import 'package:http/http.dart' as http;
 
 /// Why a guest-repo write failed.
@@ -25,7 +28,11 @@ class GuestSessionTokens {
 
 /// A blob the PDS accepted (`uploadBlob`'s `blob` ref).
 class PdsBlobRef {
-  const PdsBlobRef({required this.cid, required this.mimeType, required this.size});
+  const PdsBlobRef({
+    required this.cid,
+    required this.mimeType,
+    required this.size,
+  });
   final String cid;
   final String mimeType;
   final int size;
@@ -38,13 +45,7 @@ class PdsRecordRef {
   final String cid;
 }
 
-/// Writes into a guest account's repo on the node's PDS, using the
-/// credentials the platform store kept from account creation
-/// (`guest_identity.dart` → the a07283d invite-code flow): session
-/// with the stored handle + generated password, then blob upload /
-/// record creation as that account. This is what makes the world's
-/// creation replayable — every claim/object is an atproto record
-/// (plus mesh blob) in the PLAYER's repo.
+/// Writes into a guest account's repo on the node's PDS via `package:atproto`.
 class GuestRepoWriter {
   GuestRepoWriter({
     required this.pdsUrl,
@@ -57,166 +58,177 @@ class GuestRepoWriter {
   final http.Client _httpClient;
   bool _closed = false;
 
-  /// `POST /xrpc/com.atproto.server.createSession` with the stored
-  /// handle + generated password.
+  core.Protocol get _protocol =>
+      pdsUrl.scheme == 'http' ? core.Protocol.http : core.Protocol.https;
+
+  String get _service => pdsUrl.authority;
+
+  Future<http.Response> _postClient(
+    Uri url, {
+    Map<String, String>? headers,
+    Object? body,
+    Encoding? encoding,
+  }) => _httpClient.post(url, headers: headers, body: body, encoding: encoding);
+
+  Future<http.Response> _getClient(Uri url, {Map<String, String>? headers}) =>
+      _httpClient.get(url, headers: headers);
+
+  atp.ATProto _clientFor(String accessJwt, {String did = ''}) =>
+      atp.ATProto.fromSession(
+        core.Session(
+          did: did,
+          handle: '',
+          accessJwt: accessJwt,
+          refreshJwt: '',
+        ),
+        protocol: _protocol,
+        service: _service,
+        getClient: _getClient,
+        postClient: _postClient,
+      );
+
+  atp.ATProto _anonymousClient({Map<String, String>? headers}) =>
+      atp.ATProto.anonymous(
+        protocol: _protocol,
+        service: _service,
+        headers: headers,
+        getClient: _getClient,
+        postClient: _postClient,
+      );
+
+  void _checkOpen() {
+    if (_closed) throw StateError('guest repo writer is closed');
+  }
+
+  Future<T> _guard<T>(String op, Future<T> Function() run) async {
+    _checkOpen();
+    try {
+      return await run();
+    } on GuestRepoException {
+      rethrow;
+    } on core.XRPCException catch (error) {
+      throw GuestRepoException(
+        'PDS $op failed (${error.response.status.code} ${error.response.data.error})',
+      );
+    } on http.ClientException catch (error) {
+      throw GuestRepoException('PDS $op unreachable ($error)');
+    } on FormatException catch (error) {
+      throw GuestRepoException('PDS $op returned malformed JSON ($error)');
+    } catch (error) {
+      throw GuestRepoException('PDS $op failed ($error)');
+    }
+  }
+
+  /// `POST /xrpc/com.atproto.server.createSession` via `package:atproto`.
   Future<GuestSessionTokens> createSession({
     required String handle,
     required String password,
-  }) async {
-    final body = await _post(
-      '/xrpc/com.atproto.server.createSession',
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({'identifier': handle, 'password': password}),
-      token: null,
+  }) => _guard('createSession', () async {
+    final res = await atp.createSession(
+      identifier: handle,
+      password: password,
+      protocol: _protocol,
+      service: _service,
+      client: _postClient,
     );
-    return _tokens(body, '');
-  }
+    final s = res.data;
+    if (s.accessJwt.isEmpty || s.refreshJwt.isEmpty || !s.did.startsWith('did:')) {
+      throw const GuestRepoException(
+        'PDS returned no session tokens (wrong stored credentials?)',
+      );
+    }
+    return GuestSessionTokens(
+      accessJwt: s.accessJwt,
+      refreshJwt: s.refreshJwt,
+      did: s.did,
+    );
+  });
 
-  /// `POST /xrpc/com.atproto.server.updatePassword` with the account's
-  /// current session — the PDS-side half of credential rotation: the
-  /// old app password stops working as soon as the PDS accepts this.
+  /// `POST /xrpc/com.atproto.server.updatePassword` (PDS-specific extension
+  /// not yet in the `com.atproto.server` lexicon).
   Future<void> updatePassword(
     String accessJwt, {
     required String oldPassword,
     required String newPassword,
-  }) async {
-    await _post(
-      '/xrpc/com.atproto.server.updatePassword',
-      headers: {'Content-Type': 'application/json'},
+  }) => _guard('updatePassword', () async {
+    final response = await _httpClient.post(
+      pdsUrl.replace(path: '/xrpc/com.atproto.server.updatePassword'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $accessJwt',
+      },
       body: jsonEncode({
         'oldPassword': oldPassword,
         'newPassword': newPassword,
       }),
-      token: accessJwt,
     );
-  }
+    if (response.statusCode != 200) {
+      throw GuestRepoException('PDS updatePassword failed (${response.statusCode})');
+    }
+  });
 
-  /// `POST /xrpc/com.atproto.server.refreshSession` with the refresh JWT
-  /// as bearer and NO body (the reference PDS refuses one): the PDS
-  /// rotates both tokens. This is how the node re-issues a returning guest
-  /// its own access token without touching the password.
+  /// `POST /xrpc/com.atproto.server.refreshSession` via `package:atproto`.
   Future<GuestSessionTokens> refreshSession(
     String did, {
     required String refreshJwt,
-  }) async {
-    if (_closed) throw StateError('guest repo writer is closed');
-    http.Response response;
-    try {
-      response = await _httpClient.post(
-        pdsUrl.replace(path: '/xrpc/com.atproto.server.refreshSession'),
-        headers: {'Authorization': 'Bearer $refreshJwt'},
+  }) => _guard('refreshSession', () async {
+    final res = await atp.refreshSession(
+      refreshJwt: refreshJwt,
+      protocol: _protocol,
+      service: _service,
+      client: _postClient,
+    );
+    final s = res.data;
+    if (s.accessJwt.isEmpty ||
+        s.refreshJwt.isEmpty ||
+        !s.did.startsWith('did:') ||
+        (did.isNotEmpty && s.did != did)) {
+      throw const GuestRepoException(
+        'PDS returned no session tokens (wrong stored credentials?)',
       );
-    } on http.ClientException catch (error) {
-      throw GuestRepoException('PDS refreshSession unreachable ($error)');
     }
-    if (response.statusCode != 200) {
-      throw GuestRepoException(
-          'PDS refreshSession failed (${response.statusCode})');
-    }
-    return _tokens(_decode(response.body, 'refreshSession'), did);
-  }
+    return GuestSessionTokens(
+      accessJwt: s.accessJwt,
+      refreshJwt: s.refreshJwt,
+      did: s.did,
+    );
+  });
 
-  /// Admin `POST /xrpc/com.atproto.admin.updateAccountPassword` (basic auth
-  /// `admin:<adminPassword>`; the reference PDS answers 200 with an empty
-  /// body), the last-resort fallback when a guest's refresh JWT lapsed and
-  /// the stored password no longer works. The caller follows with
-  /// [createSession] using [newPassword].
+  /// `POST /xrpc/com.atproto.admin.updateAccountPassword` via `package:atproto`.
   Future<void> adminResetPassword({
     required String did,
     required String newPassword,
     required String adminPassword,
-  }) async {
-    if (_closed) throw StateError('guest repo writer is closed');
-    http.Response response;
-    try {
-      response = await _httpClient.post(
-        pdsUrl.replace(
-            path: '/xrpc/com.atproto.admin.updateAccountPassword'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Basic '
-              '${base64.encode(utf8.encode('admin:$adminPassword'))}',
-        },
-        body: jsonEncode({'did': did, 'password': newPassword}),
-      );
-    } on http.ClientException catch (error) {
-      throw GuestRepoException(
-          'PDS updateAccountPassword unreachable ($error)');
-    }
-    if (response.statusCode != 200) {
-      throw GuestRepoException(
-          'PDS updateAccountPassword failed (${response.statusCode})');
-    }
-  }
+  }) => _guard('updateAccountPassword', () async {
+    final auth = 'Basic ${base64.encode(utf8.encode('admin:$adminPassword'))}';
+    await _anonymousClient(headers: {'Authorization': auth})
+        .admin
+        .updateAccountPassword(did: did, password: newPassword);
+  });
 
-  /// Decodes a session answer's JSON object.
-  Map<String, dynamic> _decode(String body, String what) {
-    try {
-      final parsed = jsonDecode(body);
-      return parsed is Map<String, dynamic> ? parsed : <String, dynamic>{};
-    } on FormatException {
-      throw GuestRepoException('PDS $what returned malformed JSON');
-    }
-  }
-
-  /// Parses a session answer into tokens, requiring a usable triple.
-  GuestSessionTokens _tokens(
-      Map<String, dynamic> decoded, String expectedDid) {
-    final access = decoded['accessJwt'];
-    final refresh = decoded['refreshJwt'];
-    final did = decoded['did'];
-    if (access is! String ||
-        refresh is! String ||
-        did is! String ||
-        !did.startsWith('did:') ||
-        (expectedDid.isNotEmpty && did != expectedDid)) {
-      throw const GuestRepoException(
-          'PDS returned no session tokens (wrong stored credentials?)');
-    }
-    return GuestSessionTokens(accessJwt: access, refreshJwt: refresh, did: did);
-  }
-
-  /// `POST /xrpc/com.atproto.repo.uploadBlob` (raw bytes).
+  /// `POST /xrpc/com.atproto.repo.uploadBlob` via `package:atproto`.
   Future<PdsBlobRef> uploadBlob(
     String accessJwt,
     List<int> bytes, {
     String mimeType = 'application/octet-stream',
-  }) async {
-    final body = await _post(
-      '/xrpc/com.atproto.repo.uploadBlob',
-      headers: {'Content-Type': mimeType},
-      body: bytes,
-      token: accessJwt,
+  }) => _guard('uploadBlob', () async {
+    final res = await _clientFor(accessJwt).repo.uploadBlob(
+      bytes: Uint8List.fromList(bytes),
+      $headers: {'content-type': mimeType},
     );
-    final blob = body['blob'];
-    if (blob is! Map<String, dynamic>) {
-      throw const GuestRepoException('PDS uploadBlob returned no blob ref');
-    }
-    // Live-verified reference PDS 0.4.x shape (an atproto BlobRef):
-    //   {"blob": {"$type": "blob", "ref": {"$link": "bafkrei..."},
-    //             "mimeType": ..., "size": ...}}
-    // — no top-level cid. The legacy "cid" sibling is kept as a
-    // fallback so older/dev PDS builds still work.
-    final ref = blob['ref'];
-    final cid = ref is Map && ref[r'$link'] is String
-        ? ref[r'$link'] as String
-        : blob['cid'];
-    if (cid is! String || cid.isEmpty) {
-      throw const GuestRepoException(
-          'PDS uploadBlob returned no cid (neither ref.\$link nor cid)');
+    final blob = res.data.blob;
+    final cid = blob.ref.link;
+    if (cid.isEmpty) {
+      throw const GuestRepoException('PDS uploadBlob returned no cid');
     }
     return PdsBlobRef(
       cid: cid,
-      mimeType: blob['mimeType'] is String ? blob['mimeType'] as String : mimeType,
-      size: blob['size'] is int ? blob['size'] as int : bytes.length,
+      mimeType: blob.mimeType.isNotEmpty ? blob.mimeType : mimeType,
+      size: blob.size > 0 ? blob.size : bytes.length,
     );
-  }
+  });
 
-  /// `POST /xrpc/com.atproto.repo.createRecord`. [rkey] is the
-  /// DETERMINISTIC record key: with one derived from a durable
-  /// operation ID, a retry re-writes the SAME record instead of
-  /// duplicating it (the reconciliation path for a PDS-success /
-  /// index-failure split).
+  /// `POST /xrpc/com.atproto.repo.createRecord` / `putRecord` via `package:atproto`.
   Future<PdsRecordRef> createRecord(
     String accessJwt, {
     required String did,
@@ -224,63 +236,25 @@ class GuestRepoWriter {
     required Map<String, dynamic> record,
     String? rkey,
     bool replace = false,
-  }) async {
-    final body = await _post(
-      replace ? '/xrpc/com.atproto.repo.putRecord' : '/xrpc/com.atproto.repo.createRecord',
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({
-        'repo': did,
-        'collection': collection,
-        'record': record,
-        if (rkey != null && rkey.isNotEmpty) 'rkey': rkey,
-      }),
-      token: accessJwt,
-    );
-    final uri = body['uri'];
-    final cid = body['cid'];
-    if (uri is! String || !uri.startsWith('at://') || cid is! String) {
-      throw const GuestRepoException('PDS createRecord returned no ref');
-    }
-    return PdsRecordRef(uri: uri, cid: cid);
-  }
-
-  Future<Map<String, dynamic>> _post(
-    String path, {
-    required Map<String, String> headers,
-    required Object body,
-    required String? token,
-  }) async {
-    if (_closed) throw StateError('guest repo writer is closed');
-    final http.Response response;
-    try {
-      response = await _httpClient.post(
-      pdsUrl.replace(path: path),
-      headers: {
-        ...headers,
-        if (token != null) 'Authorization': 'Bearer $token',
-      },
-        body: body,
+  }) => _guard(replace ? 'putRecord' : 'createRecord', () async {
+    final client = _clientFor(accessJwt, did: did);
+    if (replace && rkey != null && rkey.isNotEmpty) {
+      final res = await client.repo.putRecord(
+        repo: did,
+        collection: collection,
+        rkey: rkey,
+        record: record,
       );
-    } on http.ClientException catch (error) {
-      // Transport failure (PDS down, DNS, refused): a repo-write
-      // problem, not a caller bug — surface it as one.
-      throw GuestRepoException('PDS $path unreachable ($error)');
+      return PdsRecordRef(uri: res.data.uri.toString(), cid: res.data.cid);
     }
-    Map<String, dynamic> decoded;
-    try {
-      final parsed = jsonDecode(response.body);
-      decoded =
-          parsed is Map<String, dynamic> ? parsed : <String, dynamic>{};
-    } on FormatException {
-      decoded = const {};
-    }
-    if (response.statusCode != 200) {
-      final error = decoded['error'] is String ? decoded['error'] as String : '?';
-      throw GuestRepoException(
-          'PDS $path failed (${response.statusCode} $error)');
-    }
-    return decoded;
-  }
+    final res = await client.repo.createRecord(
+      repo: did,
+      collection: collection,
+      rkey: rkey != null && rkey.isNotEmpty ? rkey : null,
+      record: record,
+    );
+    return PdsRecordRef(uri: res.data.uri.toString(), cid: res.data.cid);
+  });
 
   Future<void> close() async {
     if (_closed) return;

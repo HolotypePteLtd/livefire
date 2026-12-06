@@ -11,6 +11,8 @@ library;
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:at_primitives/tid.dart' show TidGenerator, isValidTid;
+
 /// The catalog record: one per game, key a TID, in the developer's repo.
 const catalogCollection = 'dev.livefire.game.catalog';
 
@@ -26,7 +28,7 @@ const maxTags = 8;
 const maxScreenshots = 8;
 
 final _blobCid = RegExp(r'^bafkrei[a-z2-7]{52}$');
-final _tidPattern = RegExp(r'^[234567abcdefghijklmnopqrstuvwxyz]{13}$');
+final _tidGenerator = TidGenerator();
 
 /// An image to upload with a listing: its bytes become a blob in the
 /// developer's repository before the record is written.
@@ -306,24 +308,17 @@ final class ActivityEvent {
   };
 }
 
-/// A record key: a TID (sortable, 13 base32 characters), as the lexicons'
-/// `key: tid` asks — a millisecond clock in the high bits, randomness in
-/// the low ones, so keys sort by publication time.
+/// A record key: a TID (sortable, 13 base32 characters) generated via
+/// `package:at_primitives`'s spec-compliant [TidGenerator].
 String tid({DateTime? now, Random? random}) {
+  if (now == null && random == null) return _tidGenerator.next();
   final source = random ?? Random.secure();
-  final millis = BigInt.from((now ?? DateTime.now()).millisecondsSinceEpoch);
-  var value =
-      (millis << 22) |
-      (BigInt.from(source.nextInt(1 << 11)) << 11) |
-      BigInt.from(source.nextInt(1 << 11));
-  const alphabet = '234567abcdefghijklmnopqrstuvwxyz';
-  var out = '';
-  for (var i = 0; i < 13; i++) {
-    out = alphabet[(value & BigInt.from(31)).toInt()] + out;
-    value >>= 5;
-  }
-  return out;
+  final gen = TidGenerator.withClockId(
+    source.nextInt(1 << 10),
+    now: now == null ? null : () => now.toUtc().microsecondsSinceEpoch,
+  );
+  return gen.next();
 }
 
 /// Whether [key] is a valid catalog or activity record key.
-bool isTid(String key) => _tidPattern.hasMatch(key);
+bool isTid(String key) => isValidTid(key);

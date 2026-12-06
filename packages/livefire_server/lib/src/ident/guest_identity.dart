@@ -5,6 +5,8 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
+import 'package:atproto/atproto.dart' as atp;
+import 'package:atproto_core/atproto_core.dart' as core;
 import 'package:http/http.dart' as http;
 import 'package:pointycastle/export.dart';
 
@@ -97,6 +99,17 @@ class HttpGuestAccountHost implements GuestAccountHost {
   final http.Client _httpClient;
   bool _closed = false;
 
+  core.Protocol get _protocol =>
+      pdsUrl.scheme == 'http' ? core.Protocol.http : core.Protocol.https;
+
+  atp.ATProto _atp({Map<String, String>? headers}) => atp.ATProto.anonymous(
+    protocol: _protocol,
+    service: pdsUrl.authority,
+    headers: headers,
+    postClient: (url, {headers, body, encoding}) =>
+        _httpClient.post(url, headers: headers, body: body, encoding: encoding),
+  );
+
   @override
   Future<GuestAccount> createAccount(String handle) async {
     if (_closed) throw StateError('guest account host is closed');
@@ -105,92 +118,79 @@ class HttpGuestAccountHost implements GuestAccountHost {
     // 1. Mint a single-use invite code as the PDS admin.
     final code = await _mintInviteCode();
 
-    // 2. Create the account with handle + generated password + code.
-    final response = await _httpClient.post(
-      pdsUrl.replace(
-        path: '/xrpc/com.atproto.server.createAccount',
-      ),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({
-        'handle': handle,
-        'password': password,
-        // Deterministic, never a real mailbox (see the class doc): the
-        // reference PDS rejects createAccount without an e-mail, and a
-        // guest account has no human to give one.
-        'email': '${handle.split('.').first}@guest.openfire.invalid',
-        'inviteCode': code,
-      }),
-    );
-    if (response.statusCode == 200 || response.statusCode == 201) {
-      Map<String, dynamic> body;
-      try {
-        body = jsonDecode(response.body) as Map<String, dynamic>;
-      } on FormatException {
-        throw GuestAccountException(
-            'PDS createAccount returned malformed JSON');
-      }
-      final did = body['did'];
-      if (did is! String || !did.startsWith('did:')) {
-        throw const GuestAccountException(
-            'PDS createAccount returned no did');
-      }
-      // The reference PDS returns a session pair at creation; a custom
-      // host may not (then the node re-issues on first recovery).
-      final access = body['accessJwt'], refresh = body['refreshJwt'];
-      return GuestAccount(
-        did: did,
+    // 2. Create the account via `package:atproto`.
+    try {
+      final res = await _atp().server.createAccount(
         handle: handle,
         password: password,
-        accessJwt: access is String ? access : null,
-        refreshJwt: refresh is String ? refresh : null,
+        email: '${handle.split('.').first}@guest.openfire.invalid',
+        inviteCode: code,
+      );
+      final body = res.data;
+      if (!body.did.startsWith('did:')) {
+        throw const GuestAccountException(
+          'PDS createAccount returned no did',
+        );
+      }
+      return GuestAccount(
+        did: body.did,
+        handle: handle,
+        password: password,
+        accessJwt: body.accessJwt.isEmpty ? null : body.accessJwt,
+        refreshJwt: body.refreshJwt.isEmpty ? null : body.refreshJwt,
+      );
+    } on GuestAccountException {
+      rethrow;
+    } on core.XRPCException catch (error) {
+      final status = error.response.status.code;
+      final detail =
+          '${error.response.data.error} ${error.response.data.message ?? ''}'
+              .toLowerCase();
+      final conflict =
+          status == 409 ||
+          status == 422 ||
+          (status == 400 && detail.contains('handle'));
+      throw GuestAccountException(
+        'PDS createAccount failed ($status)',
+        conflict: conflict,
+      );
+    } on FormatException {
+      throw const GuestAccountException(
+        'PDS createAccount returned malformed JSON',
       );
     }
-    // Handle-taken answers look like 400/409/422 with "handle" in the
-    // body (atproto's InvalidRequestError for HandleNotAvailable et al).
-    final conflict = (response.statusCode == 409 ||
-            response.statusCode == 422 ||
-            (response.statusCode == 400 &&
-                response.body.toLowerCase().contains('handle')))
-        ? true
-        : false;
-    throw GuestAccountException(
-      'PDS createAccount failed (${response.statusCode})',
-      conflict: conflict,
-    );
   }
 
   Future<String> _mintInviteCode() async {
     final adminPassword = serviceKey;
     if (adminPassword == null || adminPassword.isEmpty) {
       throw const GuestAccountException(
-          'no PDS admin password configured (node.json ident.serviceKey '
-          'is required to mint invite codes)');
-    }
-    final response = await _httpClient.post(
-      pdsUrl.replace(
-        path: '/xrpc/com.atproto.server.createInviteCode',
-      ),
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Basic '
-            '${base64.encode(utf8.encode('admin:$adminPassword'))}',
-      },
-      body: jsonEncode({'useCount': 1}),
-    );
-    if (response.statusCode != 200) {
-      throw GuestAccountException(
-        'PDS createInviteCode failed (${response.statusCode})',
+        'no PDS admin password configured (node.json ident.serviceKey '
+        'is required to mint invite codes)',
       );
     }
     try {
-      final body = jsonDecode(response.body) as Map<String, dynamic>;
-      final code = body['code'];
-      if (code is String && code.isNotEmpty) return code;
+      final auth = 'Basic ${base64.encode(utf8.encode('admin:$adminPassword'))}';
+      final res = await _atp(headers: {'Authorization': auth})
+          .server
+          .createInviteCode(useCount: 1);
+      if (res.data.code.isEmpty) {
+        throw const GuestAccountException(
+          'PDS createInviteCode returned no code',
+        );
+      }
+      return res.data.code;
+    } on GuestAccountException {
+      rethrow;
+    } on core.XRPCException catch (error) {
+      throw GuestAccountException(
+        'PDS createInviteCode failed (${error.response.status.code})',
+      );
     } on FormatException {
-      // fall through to the error below
+      throw const GuestAccountException(
+        'PDS createInviteCode returned malformed JSON',
+      );
     }
-    throw const GuestAccountException(
-        'PDS createInviteCode returned no code');
   }
 
   /// 28 unguessable characters — comfortably over the PDS's app

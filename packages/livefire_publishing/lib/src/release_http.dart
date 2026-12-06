@@ -56,6 +56,7 @@ Future<http.Response> response(
     bytes.takeBytes(),
     stream.statusCode,
     headers: stream.headers,
+    request: req,
   );
 })().timeout(timeout);
 

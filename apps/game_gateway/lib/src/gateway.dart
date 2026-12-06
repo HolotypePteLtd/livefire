@@ -112,16 +112,6 @@ class Gateway {
   bool get _workers => invoke.workerEnabled(env);
   bool get _roomWorkers => invoke.roomWorkerEnabled(env);
 
-  Future<HostResponse> _rpc(
-    String pds,
-    String method,
-    Map<String, String> parameters,
-  ) => fetchWithoutRedirects(
-    Uri.parse(pds).resolve('/xrpc/$method').replace(queryParameters: parameters),
-    timeout: const Duration(seconds: 12),
-    transport: env.publicTransport,
-  );
-
   Future<Uint8List> _bytes(HostResponse response, int limit) =>
       publicBytes(response.body, response.headers, limit);
 
@@ -130,31 +120,13 @@ class Gateway {
     String did,
     String collection,
     String key,
-  ) async {
-    final response = await _rpc(pds, 'com.atproto.repo.getRecord', {
-      'repo': did,
-      'collection': collection,
-      'rkey': key,
-    });
-    if (response.status == 404) return null;
-    if (response.status == 400 &&
-        object(
-              jsonDecode(utf8.decode(await _bytes(response, 8192))),
-            )['error'] ==
-            'RecordNotFound') {
-      return null;
-    }
-    if (!response.ok) throw StateError('PDS returned ${response.status}');
-    final row = object(
-      jsonDecode(utf8.decode(await _bytes(response, maxManifest + 16384))),
-    );
-    if (row['uri'] != 'at://$did/$collection/$key' ||
-        !validRecordCid(row['cid']) ||
-        _object(row['value'])?[r'$type'] != collection) {
-      throw StateError('Unexpected record.');
-    }
-    return row;
-  }
+  ) => fetchPublicRecord(
+    pds,
+    did,
+    collection,
+    key,
+    transport: env.publicTransport,
+  );
 
   Future<HostResponse> fetch(HostRequest request) async {
     final url = request.url;
@@ -320,12 +292,17 @@ class Gateway {
         if (retained != null) {
           bytes = archive!.bytes(scope, releaseKey, hash)!;
         } else {
-          final response = await _rpc(pds!, 'com.atproto.sync.getBlob', {
-            'did': did,
-            'cid': hash,
-          });
-          if (!response.ok) throw StateError('Worker blob unavailable.');
-          bytes = await _bytes(response, _size(file));
+          final blob = await fetchPublicBlob(
+            pds!,
+            did,
+            hash,
+            maxBytes: _size(file),
+            transport: env.publicTransport,
+          );
+          if (blob.bytes == null) {
+            throw StateError('Worker blob unavailable.');
+          }
+          bytes = blob.bytes!;
         }
         if (bytes.length != _size(file) || fileCid(bytes) != hash) {
           throw StateError('Worker blob verification failed.');
@@ -617,12 +594,17 @@ class Gateway {
     if (archive != null) {
       bytes = archive.bytes(scope, release, cid);
     } else {
-      final blob = await _rpc(pds!, 'com.atproto.sync.getBlob', {
-        'did': did,
-        'cid': cid,
-      });
-      if (!blob.ok) return _unavailable(blob.status == 404 ? 404 : 502);
-      bytes = await _bytes(blob, size);
+      final blob = await fetchPublicBlob(
+        pds!,
+        did,
+        cid,
+        maxBytes: size,
+        transport: env.publicTransport,
+      );
+      if (blob.bytes == null) {
+        return _unavailable(blob.status == 404 ? 404 : 502);
+      }
+      bytes = blob.bytes;
     }
     if (bytes == null || bytes.length != size || fileCid(bytes) != cid) {
       return _unavailable(502);
