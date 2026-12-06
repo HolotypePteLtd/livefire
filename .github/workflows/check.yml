@@ -67,6 +67,36 @@ jobs:
         working-directory: apps/site
       - run: dart tool/integration/run.dart server
 
+  npm-sdk:
+    name: Verify generated npm SDK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: apps/site/.nvmrc
+          cache: npm
+          cache-dependency-path: |
+            apps/site/package-lock.json
+            tool/integration/package-lock.json
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: 3.12.1
+      - run: npm ci
+        working-directory: apps/site
+      - run: npm ci
+        working-directory: tool/integration
+      - run: dart pub get
+        working-directory: examples/counter
+      - run: dart pub get
+        working-directory: apps/livefire_node
+      - run: dart pub get && dart analyze
+        working-directory: sdk/typescript
+      - run: npm run build && npm run typecheck && npm test && npm run test:browser
+        working-directory: sdk/typescript
+
   worker-runtime:
     runs-on: ubuntu-latest
     steps:

@@ -52,12 +52,18 @@ final class WebSocketGameConnection implements GameConnection {
     Uri uri, {
     Iterable<String>? protocols,
   }) async {
-    final connection = WebSocketGameConnection._(
+    return fromSocket(
       web.WebSocket(
         uri.toString(),
         (protocols ?? const <String>[]).map((s) => s.toJS).toList().toJS,
       ),
     );
+  }
+
+  /// Connects through a caller-provided WHATWG WebSocket.
+  static Future<GameConnection> fromSocket(web.WebSocket socket) async {
+    final connection = WebSocketGameConnection._(socket);
+    if (socket.readyState == web.WebSocket.OPEN) connection._ready.complete();
     try {
       await connection._ready.future.timeout(const Duration(seconds: 8));
       return connection;

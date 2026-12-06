@@ -15,9 +15,10 @@ import 'guest_account_store_memory.dart'
 /// DID and nonce in it).
 final class GuestIdentityException implements Exception {
   const GuestIdentityException(this.message,
-      {this.code, this.unknownDid = false, this.body = const {}});
+      {this.code, this.statusCode, this.unknownDid = false, this.body = const {}});
   final String message;
   final String? code;
+  final int? statusCode;
   final bool unknownDid;
   final Map<String, dynamic> body;
   @override
@@ -334,6 +335,7 @@ final class LivefireIdentity {
         : 'node error (${response.statusCode})';
     throw GuestIdentityException(message,
         code: code,
+        statusCode: response.statusCode,
         unknownDid: unknownDid && code == 'not_found',
         body: decoded);
   }

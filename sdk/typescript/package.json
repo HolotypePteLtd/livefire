@@ -2,18 +2,31 @@
   "name": "livefire-sdk",
   "version": "0.1.0",
   "private": true,
-  "description": "TypeScript client SDK for Livefire rooms: join, server-decided state, commands, chat and resume over the documented JSON wire protocol, with a separate livefire-sdk/admin import for game backends.",
+  "description": "Livefire room, guest identity and admin SDK compiled from Dart, with generated TypeScript declarations.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
-    "./admin": "./src/admin.ts"
+    ".": {
+      "types": "./build/index.d.ts",
+      "default": "./build/index.js"
+    },
+    "./admin": {
+      "types": "./build/admin.d.ts",
+      "default": "./build/admin.js"
+    }
   },
   "scripts": {
+    "build": "dart run tool/build.dart",
+    "prepack": "npm run build",
     "typecheck": "../../apps/site/node_modules/.bin/tsc -p tsconfig.json",
     "test": "node --test test/codec.test.ts test/integration.test.ts",
-    "test:unit": "node --test test/codec.test.ts"
+    "test:unit": "node --test test/codec.test.ts",
+    "test:browser": "node --test test/browser.test.ts"
   },
   "engines": {
     "node": ">=22"
-  }
+  },
+  "files": [
+    "build/*.js",
+    "build/*.d.ts"
+  ]
 }

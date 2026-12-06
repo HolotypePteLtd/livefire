@@ -8,7 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 
-import { SnapshotDecoder, applyDelta } from '../src/codec.ts';
+import { SnapshotDecoder, applyDelta } from 'livefire-sdk';
 
 test('a baseline becomes the decode base and is returned whole', () => {
   const d = new SnapshotDecoder();

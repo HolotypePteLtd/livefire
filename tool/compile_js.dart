@@ -48,6 +48,11 @@ const runtime = new Proxy(Object.create(null), {
 });
 Object.defineProperties(runtime, {
   fetch: { value: (...args) => globalThis.fetch(...args) },
+  // Browser timers require the real global object as their receiver.
+  setTimeout: { value: globalThis.setTimeout.bind(globalThis) },
+  clearTimeout: { value: globalThis.clearTimeout.bind(globalThis) },
+  setInterval: { value: globalThis.setInterval.bind(globalThis) },
+  clearInterval: { value: globalThis.clearInterval.bind(globalThis) },
   // The Dart server compiler uses this hook to schedule Future continuations.
   scheduleImmediate: { value: (fn) => globalThis.queueMicrotask(fn) },
 });

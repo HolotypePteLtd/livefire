@@ -57,15 +57,16 @@ Map<String, dynamic> _difference(Map base, Map current) => {
   },
 };
 
-Map<String, dynamic> _apply(Map base, Map patch) {
+/// Applies a baseline-relative JSON patch.
+Map<String, dynamic> applyDelta(Map base, Map patch) {
   final result = Map<String, dynamic>.from(base);
   for (final key in patch['remove'] as List? ?? const []) {
     result.remove(key);
   }
-  for (final e in (patch['set'] as Map).entries) {
+  for (final e in (patch['set'] as Map? ?? const {}).entries) {
     final value = e.value;
     result[e.key as String] = value is Map && value['patch'] is Map
-        ? _apply(
+        ? applyDelta(
             base[e.key] is Map ? base[e.key] as Map : const {},
             value['patch'] as Map,
           )
@@ -149,10 +150,11 @@ class SnapshotDecoder {
       return packet;
     }
     if (packet['type'] != 'state' ||
-        packet['base'] != _base?['tick'] ||
+        _base == null ||
+        packet['base'] != _base!['tick'] ||
         packet['epoch'] != _base?['epoch']) {
       return null;
     }
-    return _apply(_base!, packet['delta'] as Map);
+    return applyDelta(_base!, packet['delta'] as Map);
   }
 }

@@ -26,6 +26,9 @@ abstract class RoomClient<T extends RoomSnapshot> {
     required this.name,
     required this.protocolVersion,
     this.connector,
+    this.transportConnector,
+    this.joinTimeout = const Duration(seconds: 15),
+    this.reconnectWindow,
     this.wireCodec,
     this.ticketRefresher,
   });
@@ -48,6 +51,12 @@ abstract class RoomClient<T extends RoomSnapshot> {
   final WireStateCodec? wireCodec;
   Map<String, dynamic> get joinPayload => const {};
   void acceptWelcome(Map<String, dynamic> message) {}
+
+  /// Observes non-state room messages after the shared client processes them.
+  void acceptEvent(Map<String, dynamic> message) {}
+
+  final Duration joinTimeout;
+  final Duration? reconnectWindow;
   T decodeSnapshot(Map<String, dynamic> data);
   void sendControl(Map<String, dynamic> message) {
     if (connected) _socket?.send(jsonEncode(message));
@@ -56,6 +65,7 @@ abstract class RoomClient<T extends RoomSnapshot> {
   late final social = RoomSocialClient(sendControl);
 
   final Future<GameConnection> Function()? connector;
+  final Future<GameConnection> Function(Uri)? transportConnector;
   GameConnection? _socket;
   String? id, resumeToken, error;
   int sequence = 0;
@@ -71,6 +81,8 @@ abstract class RoomClient<T extends RoomSnapshot> {
   Timer? _retry;
   Completer<void>? _left;
   int _attempt = 0;
+  int get reconnectAttempt => _attempt;
+  Stopwatch? _resumeWatch;
   T? get latest => _buffer.lastOrNull;
 
   /// Discrete events at the displayed timeline, never a future interpolation
@@ -95,7 +107,9 @@ abstract class RoomClient<T extends RoomSnapshot> {
     }
     try {
       final socket =
-          await (connector?.call() ?? WebSocketGameConnection.connect(target))
+          await (transportConnector?.call(target) ??
+                  connector?.call() ??
+                  WebSocketGameConnection.connect(target))
               .then((connection) async {
                 // Future.timeout does not cancel a pending native handshake.
                 if (abandoned || closed) {
@@ -143,11 +157,13 @@ abstract class RoomClient<T extends RoomSnapshot> {
             }
             msg = jsonDecode(raw) as Map<String, dynamic>;
             if (msg['type'] == 'left') {
+              acceptEvent(msg);
               if (_left?.isCompleted == false) _left!.complete();
               return;
             }
             if (closed) return;
             if (social.receive(msg)) {
+              acceptEvent(msg);
               onChanged?.call();
               return;
             }
@@ -205,14 +221,17 @@ abstract class RoomClient<T extends RoomSnapshot> {
                 connected = true;
                 reconnecting = false;
                 _attempt = 0;
+                _resumeWatch = null;
                 if (!welcome.isCompleted) welcome.complete();
               case 'removed':
+                acceptEvent(msg);
                 resumeToken = null;
                 social.disconnect();
                 connected = false;
                 continue terminalError;
               terminalError:
               case 'error':
+                if (msg['type'] == 'error') acceptEvent(msg);
                 error = msg['message'] as String;
                 // A protocol/identity rejection needs an explicit fresh join.
                 reconnecting = false;
@@ -251,7 +270,7 @@ abstract class RoomClient<T extends RoomSnapshot> {
         },
         cancelOnError: true,
       );
-      await welcome.future.timeout(const Duration(seconds: 15));
+      await welcome.future.timeout(joinTimeout);
     } catch (e) {
       abandoned = true;
       if (_socket == opening) _socket = null;
@@ -306,11 +325,21 @@ abstract class RoomClient<T extends RoomSnapshot> {
 
   void _scheduleReconnect() {
     if (closed || error != null || _retry?.isActive == true) return;
+    _resumeWatch ??= Stopwatch()..start();
+    if (reconnectWindow case final window?) {
+      if (_resumeWatch!.elapsed >= window) {
+        reconnecting = false;
+        error = 'Resume window expired';
+        onChanged?.call();
+        return;
+      }
+    }
     reconnecting = true;
     _retry = Timer(
       Duration(milliseconds: 500 * (1 << _attempt.clamp(0, 3))),
       () {
         _attempt++;
+        onChanged?.call();
         connect().catchError((Object _) {
           onChanged?.call();
         });

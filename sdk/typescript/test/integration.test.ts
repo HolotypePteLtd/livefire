@@ -32,17 +32,18 @@ import { createHmac, randomBytes } from 'node:crypto';
 import path from 'node:path';
 import process from 'node:process';
 
-import { Livefire, Openfire } from '../src/index.ts';
+import { Livefire, Openfire } from 'livefire-sdk';
+import { admin } from 'livefire-sdk/admin';
 // The deprecated pre-rename alias must stay the same object (review
 // §4 step 6 compatibility window).
 assert.strictEqual(Openfire, Livefire);
-import type { Room, RoomEvent } from '../src/index.ts';
+import type { Room, RoomEvent } from 'livefire-sdk';
 import {
   deviceAccount,
   generateRecoveryKeyPair,
   memoryStorage,
   openKeystore,
-} from '../src/index.ts';
+} from 'livefire-sdk';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const counterDir = path.resolve(here, '../../../examples/counter');
@@ -491,10 +492,10 @@ test('join, chat, command, snapshot and resume against the real server', async (
 
     // ---- Clean leave ---------------------------------------------------
     await sam.close();
-    await ada.close();
     await waitFor('Ada sees Sam gone after leave', () =>
       ada.roster.members.every((m) => m.id !== 'p1'),
     );
+    await ada.close();
   } finally {
     await server.stop();
   }
@@ -608,7 +609,7 @@ test('admin namespace: create, mint, join by url, list, delete, revocation', asy
 
   try {
     // The documented minimal integration, backend edition.
-    const of = Livefire.admin(API_KEY, `http://127.0.0.1:${NODE_PORT}`);
+    const of = admin(API_KEY, `http://127.0.0.1:${NODE_PORT}`);
     const room = await of.createRoom({ template: 'relay', capacity: 16 });
     assert.match(room.roomId, /^rm_/);
     assert.match(room.joinToken, /^jt_/);

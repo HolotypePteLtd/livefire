@@ -174,7 +174,7 @@ Runnable apps live in `apps/`. Reusable Dart libraries live in `packages/`.
 | [`apps/livefire_node`](apps/livefire_node) | **Livefire Node** with room management, identity, and WebSockets. |
 | [`packages/physics_react3d`](packages/physics_react3d) | Optional native ReactPhysics3D backend for embedded Dart servers. |
 | `packages/{protocol,client,server_sdk,node,atproto_identity}` | Deprecated one-line re-export shims for the packages above. |
-| [`sdk/typescript`](sdk/typescript) | Zero-dependency TypeScript client (`livefire-sdk`), admin API, and guest identity SDK. |
+| [`sdk/typescript`](sdk/typescript) | Dart-built npm SDK (`livefire-sdk`) with generated TypeScript declarations. |
 | [`docs/`](docs) | Protocol, HTTP API, room templates, and identity specifications. |
 | [`apps/site/`](apps/site) | Public game directory and documentation. |
 | [`apps/publisher/`](apps/publisher) | Browser publisher served at `/publish/`. |
@@ -235,7 +235,7 @@ DOMAIN=rooms.example.com docker compose up -d
 (cd packages/livefire && dart analyze && dart test)
 (cd packages/livefire_server && dart analyze && dart test)
 (cd apps/livefire_node && dart analyze && dart test)
-(cd sdk/typescript && npm test)
+(cd sdk/typescript && dart pub get && npm run build && npm test)
 (cd packages/livefire && dart compile js tool/web_compile_smoke.dart -o /tmp/livefire.js)
 (cd packages/livefire && dart compile wasm tool/web_compile_smoke.dart -o /tmp/livefire.wasm)
 (cd packages/livefire_publishing && dart compile js tool/compile_smoke.dart -o /tmp/livefire-hub.js && dart compile wasm tool/compile_smoke.dart -o /tmp/livefire-hub.wasm)

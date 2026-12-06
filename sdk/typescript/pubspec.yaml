@@ -1,0 +1,11 @@
+name: livefire_npm
+description: JavaScript interop entry point and npm packaging for the Livefire Dart SDK.
+publish_to: none
+environment:
+  sdk: ^3.12.0
+dependencies:
+  livefire:
+    path: ../../packages/livefire
+  web: ^1.1.1
+dev_dependencies:
+  analyzer: ^12.0.0
