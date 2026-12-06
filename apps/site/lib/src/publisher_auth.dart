@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:js_interop';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -9,12 +8,12 @@ import 'package:livefire_hosting/livefire_hosting.dart';
 import 'package:livefire_hosting/public_repository.dart';
 import 'package:livefire_publishing/livefire_publishing.dart'
     show PublishingException, validDid;
-import 'package:web/web.dart' as web;
+import 'package:pointycastle/export.dart' show AEADParameters, AESEngine, GCMBlockCipher, KeyParameter;
 
 const _flowCookie = '__Host-lf-flow', _sessionCookie = '__Host-lf-publisher';
 const _headers = {
-  'Cache-Control': 'no-store',
-  'Referrer-Policy': 'no-referrer',
+  'cache-control': 'no-store',
+  'referrer-policy': 'no-referrer',
 };
 final _alias = RegExp(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$');
 final _email = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
@@ -29,25 +28,25 @@ int get _now => DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
 Never _fail(String message, [int status = 400]) =>
     throw PublishingException(message, status: status);
-web.Response _reply(HostJson value, [int status = 200]) =>
-    jsonResponse(value, status, _headers);
-web.Response _redirect(String target) =>
-    web.Response(null, responseOptions(303, {..._headers, 'Location': target}));
-web.Response _cookie(
-  web.Response response,
-  String name,
-  String value,
-  int age,
-) {
-  response.headers.append(
-    'Set-Cookie',
-    '$name=$value; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=$age',
-  );
-  return response;
-}
 
-Map<String, String> _cookies(web.Request request) => {
-  for (final entry in (request.headers.get('Cookie') ?? '').split(
+HostResponse _reply(
+  HostJson value, [
+  int status = 200,
+  List<String> cookies = const [],
+]) => jsonResponse(value, status, _headers, cookies);
+
+HostResponse _redirect(String target, [List<String> cookies = const []]) =>
+    HostResponse(
+      303,
+      headers: {..._headers, 'location': target},
+      setCookies: cookies,
+    );
+
+String _cookieHeader(String name, String value, int age) =>
+    '$name=$value; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=$age';
+
+Map<String, String> _cookies(HostRequest request) => {
+  for (final entry in (request.headers.get('cookie') ?? '').split(
     RegExp(r';\s*'),
   ))
     if (entry.contains('='))
@@ -55,6 +54,18 @@ Map<String, String> _cookies(web.Request request) => {
         entry.indexOf('=') + 1,
       ),
 };
+
+Uint8List _aesGcm({
+  required bool encrypt,
+  required Uint8List key,
+  required Uint8List iv,
+  required Uint8List aad,
+  required Uint8List input,
+}) {
+  final cipher = GCMBlockCipher(AESEngine())
+    ..init(encrypt, AEADParameters(KeyParameter(key), 128, iv, aad));
+  return cipher.process(input);
+}
 
 const _providers = {
   'google': (
@@ -70,52 +81,6 @@ const _providers = {
     scope: '',
   ),
 };
-
-@JS('crypto.subtle')
-external _Subtle get _crypto;
-
-extension type _Subtle(JSObject _) implements JSObject {
-  external JSPromise<JSObject> importKey(
-    String format,
-    JSUint8Array key,
-    String algorithm,
-    bool extractable,
-    JSArray<JSString> uses,
-  );
-  external JSPromise<JSArrayBuffer> encrypt(
-    JSObject algorithm,
-    JSObject key,
-    JSUint8Array content,
-  );
-  external JSPromise<JSArrayBuffer> decrypt(
-    JSObject algorithm,
-    JSObject key,
-    JSUint8Array content,
-  );
-}
-
-Future<({bool ok, HostJson value})> _upstream(
-  Uri url, {
-  Map<String, String> headers = const {},
-  JSAny? form,
-  HostJson? data,
-}) async {
-  final config = web.RequestInit(
-    signal: web.AbortSignal.timeout(10000),
-    method: form != null || data != null ? 'POST' : 'GET',
-    headers:
-        {
-              ...headers,
-              if (data != null) 'Content-Type': 'application/json',
-            }.jsify()
-            as web.HeadersInit,
-    body: data == null ? form : jsonEncode(data).toJS,
-  );
-  final response = await fetchWithoutRedirects(url, config);
-  final stream = response.body;
-  final bytes = await publicBytes(stream, response.headers, 65536);
-  return (ok: response.ok, value: hostObject(jsonDecode(utf8.decode(bytes)))!);
-}
 
 class PublisherAuth {
   PublisherAuth(this._env);
@@ -136,24 +101,48 @@ class PublisherAuth {
             'email',
         ];
 
-  Future<web.Response> handle(web.Request request, String? action) async {
+  Future<({bool ok, HostJson value})> _upstream(
+    Uri url, {
+    Map<String, String> headers = const {},
+    Map<String, String>? form,
+    HostJson? data,
+  }) async {
+    final bodyText = data != null
+        ? jsonEncode(data)
+        : (form != null ? Uri(queryParameters: form).query : null);
+    final response = await fetchWithoutRedirects(
+      url,
+      method: bodyText != null ? 'POST' : 'GET',
+      timeout: const Duration(seconds: 10),
+      headers: {
+        ...headers,
+        if (data != null) 'content-type': 'application/json',
+        if (form != null) 'content-type': 'application/x-www-form-urlencoded',
+      },
+      bodyText: bodyText,
+      transport: _env.transport,
+    );
+    final bytes = await publicBytes(response.body, response.headers, 65536);
+    return (ok: response.ok, value: hostObject(jsonDecode(utf8.decode(bytes)))!);
+  }
+
+  Future<HostResponse> handle(HostRequest request, String? action) async {
     try {
       return await _route(request, action);
     } catch (error) {
       if (action == 'callback') return _redirect('/publish/?login_error=1');
-      if (error is PublishingException)
+      if (error is PublishingException) {
         return _reply({'error': error.message}, error.status ?? 503);
+      }
       return _reply({
         'error': 'Publisher service temporarily unavailable.',
       }, 503);
     }
   }
 
-  Future<web.Response> _route(web.Request request, String? action) async {
-    final url = Uri.parse(request.url),
-        jar = _cookies(request),
-        enabled = _enabled;
-    final db = _env.binding<HostDatabase>('PUBLISHERS');
+  Future<HostResponse> _route(HostRequest request, String? action) async {
+    final url = request.url, jar = _cookies(request), enabled = _enabled;
+    final db = _env.database;
     if (db == null) _fail('Publisher service is unavailable.', 503);
     final token = jar[_sessionCookie];
     final tokenHash = token == null || token.isEmpty ? null : _hash(token);
@@ -180,9 +169,9 @@ class PublisherAuth {
     final callback = action == 'callback' && request.method == 'GET';
     if (!callback &&
         (request.method != 'POST' ||
-            request.headers.get('Origin') != url.origin ||
+            request.headers.get('origin') != url.origin ||
             request.headers
-                    .get('Content-Type')
+                    .get('content-type')
                     ?.startsWith('application/json') !=
                 true)) {
       _fail('Invalid publisher request.', 403);
@@ -197,7 +186,7 @@ class PublisherAuth {
             [tokenHash],
           ).execute();
         }
-        return _cookie(_reply({'ok': true}), _sessionCookie, '', 0);
+        return _reply({'ok': true}, 200, [_cookieHeader(_sessionCookie, '', 0)]);
       case 'preference':
         if (session == null) _fail('Sign in again.', 401);
         if (!body.containsKey('did') ||
@@ -229,8 +218,9 @@ class PublisherAuth {
         _fail('This sign-in method is unavailable.', 404);
       }
       final linking = body['link'] == true;
-      if (linking && session == null)
+      if (linking && session == null) {
         _fail('Sign in before linking another login.', 401);
+      }
       return _start(
         db,
         request,
@@ -254,9 +244,9 @@ class PublisherAuth {
     );
   }
 
-  Future<web.Response> _start(
+  Future<HostResponse> _start(
     HostDatabase db,
-    web.Request request,
+    HostRequest request,
     String provider,
     HostJson body,
     String? account,
@@ -269,14 +259,18 @@ class PublisherAuth {
       ]),
       db.prepare('DELETE FROM publisher_sessions WHERE expires<?').bind([_now]),
     ]);
-    final web.Response response;
+    final flowCookie = _cookieHeader(_flowCookie, id, 600);
     if (provider == 'email') {
       final subject = (body['email'] as String? ?? '').trim().toLowerCase();
-      if (subject.length > 254 || !_email.hasMatch(subject))
+      if (subject.length > 254 || !_email.hasMatch(subject)) {
         _fail('Enter a valid email address.');
+      }
       final code = _rng.nextInt(100000000).toString().padLeft(8, '0');
-      final source = _hash(request.headers.get('CF-Connecting-IP') ?? 'local');
-      // The INSERT serializes the address and source checks across requests.
+      final source = _hash(
+        request.headers.get('cf-connecting-ip') ??
+            request.headers.get('x-forwarded-for')?.split(',').first.trim() ??
+            'local',
+      );
       final inserted = await db
           .prepare(
             'INSERT INTO publisher_challenges(id,provider,subject,verifier,expires,account,source) '
@@ -297,11 +291,12 @@ class PublisherAuth {
             _now,
           ])
           .execute();
-      if (inserted.changes == 0)
+      if (inserted.changes == 0) {
         _fail('Wait a minute before requesting another code.', 429);
+      }
       final sent = await _upstream(
         Uri.parse('https://api.resend.com/emails'),
-        headers: {'Authorization': "Bearer ${_text('RESEND_API_KEY')}"},
+        headers: {'authorization': "Bearer ${_text('RESEND_API_KEY')}"},
         data: {
           'from': _text('PUBLISHER_EMAIL_FROM'),
           'to': subject,
@@ -310,7 +305,7 @@ class PublisherAuth {
         },
       );
       if (!sent.ok) _fail('The email could not be sent.', 502);
-      response = _reply({'ok': true});
+      return _reply({'ok': true}, 200, [flowCookie]);
     } else {
       await db
           .prepare(
@@ -337,12 +332,11 @@ class PublisherAuth {
           'code_challenge': _hash(verifier),
         },
       );
-      response = _reply({'url': url.toString()});
+      return _reply({'url': url.toString()}, 200, [flowCookie]);
     }
-    return _cookie(response, _flowCookie, id, 600);
   }
 
-  Future<web.Response> _complete(
+  Future<HostResponse> _complete(
     HostDatabase db,
     Uri url,
     String? id,
@@ -423,8 +417,9 @@ class PublisherAuth {
           .bind([account, account])
           .execute();
     }
-    if (link != null && login != link)
+    if (link != null && login != link) {
       _fail('That sign-in already belongs to another publisher.', 409);
+    }
     final fresh = _random();
     const age = 30 * 86400;
     await db
@@ -438,15 +433,13 @@ class PublisherAuth {
         tokenHash,
       ]).execute();
     }
-    final reply = callback
-        ? _redirect('/publish/${flow['idea'] == 1 ? '?start=idea' : ''}')
-        : _reply({'ok': true});
-    return _cookie(
-      _cookie(reply, _sessionCookie, fresh, age),
-      _flowCookie,
-      '',
-      0,
-    );
+    final cookies = [
+      _cookieHeader(_sessionCookie, fresh, age),
+      _cookieHeader(_flowCookie, '', 0),
+    ];
+    return callback
+        ? _redirect('/publish/${flow['idea'] == 1 ? '?start=idea' : ''}', cookies)
+        : _reply({'ok': true}, 200, cookies);
   }
 
   Future<String> _providerSubject(
@@ -458,31 +451,28 @@ class PublisherAuth {
     final metadata = _providers[provider]!, prefix = provider.toUpperCase();
     final code = url.queryParameters['code'];
     if (code == null || code.isEmpty) _fail('Sign-in was canceled.');
-    final form = web.URLSearchParams();
-    for (final MapEntry(:key, :value) in {
-      'grant_type': 'authorization_code',
-      'client_id': _text('${prefix}_CLIENT_ID')!,
-      'client_secret': _text('${prefix}_CLIENT_SECRET')!,
-      'code': code,
-      'redirect_uri': callback,
-      'code_verifier': flow['verifier'] as String,
-    }.entries) {
-      form.set(key, value);
-    }
     final token = await _upstream(
       Uri.parse(metadata.token),
-      headers: {'Accept': 'application/json'},
-      form: form,
+      headers: {'accept': 'application/json'},
+      form: {
+        'grant_type': 'authorization_code',
+        'client_id': _text('${prefix}_CLIENT_ID')!,
+        'client_secret': _text('${prefix}_CLIENT_SECRET')!,
+        'code': code,
+        'redirect_uri': callback,
+        'code_verifier': flow['verifier'] as String,
+      },
     );
     final access = token.value['access_token'];
-    if (!token.ok || access is! String || access.isEmpty)
+    if (!token.ok || access is! String || access.isEmpty) {
       _fail('The sign-in provider refused this request.', 401);
+    }
     final profile = await _upstream(
       Uri.parse(metadata.user),
       headers: {
-        'Authorization': 'Bearer $access',
-        'User-Agent': 'Livefire Publisher',
-        'Accept': 'application/json',
+        'authorization': 'Bearer $access',
+        'user-agent': 'Livefire Publisher',
+        'accept': 'application/json',
       },
     );
     final subject = profile.value[provider == 'google' ? 'sub' : 'id'];
@@ -498,8 +488,9 @@ class PublisherAuth {
     String? requested,
   ) async {
     final node = _text('ASSET_NODE_ORIGIN'), pds = _text('ASSET_PDS_ORIGIN');
-    if (node == null || pds == null)
+    if (node == null || pds == null) {
       _fail('Publisher account hosting is unavailable.', 503);
+    }
     Future<HostJson> read() async => (await db
         .prepare(
           'SELECT did,handle,encrypted_key FROM publisher_accounts WHERE id=?',
@@ -513,43 +504,30 @@ class PublisherAuth {
         !_alias.hasMatch(requested)) {
       _fail('Choose a lowercase handle with letters, numbers or hyphens.');
     }
-    final key = await _crypto
-        .importKey(
-          'raw',
-          _unbase64(_text('PUBLISHER_KEY')!).toJS,
-          'AES-GCM',
-          false,
-          ['encrypt'.toJS, 'decrypt'.toJS].toJS,
-        )
-        .toDart;
-    JSObject algorithm(Uint8List iv) =>
-        {
-              'name': 'AES-GCM',
-              'iv': iv.toJS,
-              'additionalData': utf8.encode(account).toJS,
-            }.jsify()
-            as JSObject;
+    final keyBytes = _unbase64(_text('PUBLISHER_KEY')!);
+    final aad = Uint8List.fromList(utf8.encode(account));
     final domain = Uri.parse(pds).host;
     if (row['encrypted_key'] == null) {
-      if (requested == null || requested.isEmpty)
+      if (requested == null || requested.isEmpty) {
         _fail('Choose a publisher handle.');
+      }
       final pair = Es256KeyPair.generate();
       final iv = Uint8List.fromList(
         List.generate(12, (_) => _rng.nextInt(256)),
       );
-      final sealed = await _crypto
-          .encrypt(
-            algorithm(iv),
-            key,
-            utf8.encode(jsonEncode(pair.privateJwk)).toJS,
-          )
-          .toDart;
+      final sealed = _aesGcm(
+        encrypt: true,
+        key: keyBytes,
+        iv: iv,
+        aad: aad,
+        input: Uint8List.fromList(utf8.encode(jsonEncode(pair.privateJwk))),
+      );
       await db
           .prepare(
             'UPDATE publisher_accounts SET encrypted_key=?,handle=? WHERE id=? AND encrypted_key IS NULL',
           )
           .bind([
-            '${_base64(iv)}.${_base64(sealed.toDart.asUint8List())}',
+            '${_base64(iv)}.${_base64(sealed)}',
             '$requested.$domain',
             account,
           ])
@@ -560,9 +538,15 @@ class PublisherAuth {
         .split('.')
         .map(_unbase64)
         .toList();
-    final clear = await _crypto.decrypt(algorithm(iv), key, sealed.toJS).toDart;
+    final clear = _aesGcm(
+      encrypt: false,
+      key: keyBytes,
+      iv: iv,
+      aad: aad,
+      input: sealed,
+    );
     final pair = Es256KeyPair.fromPrivateJwk(
-      hostObject(jsonDecode(utf8.decode(clear.toDart.asUint8List())))!,
+      hostObject(jsonDecode(utf8.decode(clear)))!,
     );
     final identity = Uri.parse(node);
     String proof(String did, String nonce) =>
@@ -573,8 +557,9 @@ class PublisherAuth {
       final nonce = (await _upstream(
         identity.resolve('/ident/nonce').replace(queryParameters: {'did': did}),
       )).value['nonce'];
-      if (nonce is! String || nonce.isEmpty)
+      if (nonce is! String || nonce.isEmpty) {
         _fail('The hosted publisher could not be unlocked.', 503);
+      }
       result = await _upstream(
         identity.resolve('/ident/recover'),
         data: {'did': did, 'nonce': nonce, 'assertion': proof(did, nonce)},

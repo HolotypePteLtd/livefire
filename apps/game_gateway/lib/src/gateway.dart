@@ -1,39 +1,15 @@
 import 'dart:convert';
-import 'dart:js_interop';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:livefire_hosting/livefire_hosting.dart';
 import 'package:livefire_hosting/public_repository.dart';
 import 'package:livefire_publishing/livefire_publishing.dart';
-import 'package:web/web.dart' as web;
 
+import 'archive.dart';
 import 'game_shell.dart';
 import 'invoke.dart' as invoke;
-
-extension type _Archive(JSObject _) implements JSObject {
-  external JSObject? get(String scope, String release);
-  external JSUint8Array? bytes(String scope, String release, String cid);
-  external JSArray<JSObject> replay(
-    String scope,
-    String release,
-    String match,
-    int after,
-  );
-  external JSPromise<JSAny?> save(
-    String scope,
-    String key,
-    JSObject release,
-    JSFunction load,
-  );
-}
-
-extension type _Assets(JSObject _) implements JSObject {
-  external JSPromise<web.Response> fetch(web.Request request);
-}
-extension type _Rooms(JSObject _) implements JSObject {
-  external JSAny idFromName(String name);
-  external _Assets get(JSAny id);
-}
+import 'shared_room.dart';
 
 const _mime = {
   'html': 'text/html; charset=utf-8',
@@ -64,8 +40,8 @@ const _mime = {
   'gltf': 'model/gltf+json',
   'webmanifest': 'application/manifest+json',
 };
-const _noCache = {'Cache-Control': 'no-store'};
-const _cors = {'Access-Control-Allow-Origin': '*', ..._noCache};
+const _noCache = {'cache-control': 'no-store'};
+const _cors = {'access-control-allow-origin': '*', ..._noCache};
 const _workerRoutes = {
   'invoke',
   'jobs',
@@ -101,9 +77,8 @@ final _action = RegExp(
 final _rosterKey = RegExp(r'^[a-zA-Z0-9_-]{1,80}$');
 final _html = RegExp(r'\.html?$', caseSensitive: false);
 
-web.Response _unavailable(int status) =>
-    web.Response(null, responseOptions(status, _noCache));
-web.Response _data(Object? value) => jsonResponse(value, 200, _cors);
+HostResponse _unavailable(int status) => HostResponse(status, headers: _noCache);
+HostResponse _data(Object? value) => jsonResponse(value, 200, _cors);
 
 Json? _object(Object? value) => value is Json ? value : null;
 List<Json> _files(Object? value) => (value as List).cast<Json>();
@@ -118,34 +93,36 @@ Iterable<String> _caps(Json? worker) {
   );
 }
 
-@JS('console.error')
-external void _log(String label, String message);
-
 class Gateway {
-  Gateway(this.env);
+  Gateway(
+    this.env, {
+    this.archive,
+    this.rooms,
+    this.playerAssetsDir,
+  });
+
   final HostEnv env;
-  JSFunction? get _transport => env.binding<JSFunction>('PUBLIC_FETCH');
+  final ReleaseArchive? archive;
+  final RoomStore? rooms;
+  final Directory? playerAssetsDir;
+
   String get _publisher =>
       env.text('PUBLISHER_ORIGIN') ?? 'https://publish.example.com';
-  _Archive? get _archive => env.binding<_Archive>('GAME_ARCHIVE');
-  _Rooms? get _rooms => env.binding<_Rooms>('GAME_ROOMS');
   String get _assetDid => env.text('ASSET_DID') ?? defaultAssetDid;
   bool get _workers => invoke.workerEnabled(env);
   bool get _roomWorkers => invoke.roomWorkerEnabled(env);
 
-  Future<web.Response> _rpc(
+  Future<HostResponse> _rpc(
     String pds,
     String method,
     Map<String, String> parameters,
-  ) => fetchUsing(
-    Uri.parse(
-      pds,
-    ).resolve('/xrpc/$method').replace(queryParameters: parameters),
-    web.RequestInit(redirect: 'manual', signal: web.AbortSignal.timeout(12000)),
-    _transport,
+  ) => fetchWithoutRedirects(
+    Uri.parse(pds).resolve('/xrpc/$method').replace(queryParameters: parameters),
+    timeout: const Duration(seconds: 12),
+    transport: env.publicTransport,
   );
 
-  Future<Uint8List> _bytes(web.Response response, int limit) =>
+  Future<Uint8List> _bytes(HostResponse response, int limit) =>
       publicBytes(response.body, response.headers, limit);
 
   Future<Json?> _record(
@@ -179,21 +156,22 @@ class Gateway {
     return row;
   }
 
-  Future<web.Response> fetch(web.Request request) async {
-    final url = Uri.parse(request.url);
-    if (request.headers.has('Service-Worker')) return _unavailable(405);
+  Future<HostResponse> fetch(HostRequest request) async {
+    final url = request.url;
+    if (request.headers.contains('service-worker')) return _unavailable(405);
     final route = url.path;
     final roomAction = RegExp(
       r'^/api/room-worker/(stream|input|leave)$',
     ).firstMatch(route);
-    if (roomAction != null)
+    if (roomAction != null) {
       return invoke.roomTransport(request, env, roomAction[1]!);
+    }
     if (route == '/.well-known/livefire-hosting') {
       return _data({
         'service': 'livefire-game-gateway',
         'version': 1,
         'services': [
-          if (_rooms != null) 'room-state',
+          if (rooms != null) 'room-state',
           if (_workers) 'worker',
           if (_roomWorkers) 'room-worker',
         ],
@@ -203,21 +181,26 @@ class Gateway {
       final target = Uri.parse(
         _publisher,
       ).resolve(route).replace(query: url.query);
-      return hostFetch(
-        target.toString(),
-        web.RequestInit(redirect: 'error'),
-      ).toDart;
+      return fetchWithoutRedirects(target, transport: env.transport);
     }
     if (route == '/player.js' || route == '/player-frame.js') {
-      final assets = env.binding<_Assets>('PLAYER_ASSETS')!;
-      final file = await assets.fetch(request).toDart;
-      if (route == '/player.js') return file;
-      final headers = web.Headers(file.headers)
-        ..set('Access-Control-Allow-Origin', '*')
-        ..set('Cross-Origin-Resource-Policy', 'cross-origin');
-      return web.Response(
-        file.body,
-        web.ResponseInit(status: file.status, headers: headers),
+      final dir = playerAssetsDir ?? env.staticDir;
+      if (dir == null) return _unavailable(404);
+      final file = File('${dir.path}$route');
+      if (!file.existsSync()) return _unavailable(404);
+      final bytes = await file.readAsBytes();
+      final headers = <String, String>{
+        'content-type': 'text/javascript',
+        'cache-control': 'public, max-age=300',
+        if (route == '/player-frame.js') ...{
+          'access-control-allow-origin': '*',
+          'cross-origin-resource-policy': 'cross-origin',
+        },
+      };
+      return HostResponse(
+        200,
+        bytes: request.method == 'HEAD' ? null : bytes,
+        headers: headers,
       );
     }
 
@@ -225,8 +208,9 @@ class Gateway {
     if (match == null) return _unavailable(404);
     final kind = match[1]!, actor = match[2]!, key = match[3]!;
     final did = actor.startsWith('did:web:') ? actor : 'did:plc:$actor';
-    if (!validDid(did) || (kind == 'g') != (key.length == 13))
+    if (!validDid(did) || (kind == 'g') != (key.length == 13)) {
       return _unavailable(404);
+    }
     var tail = match[4]!, instance = key;
     if (kind == 'b' && tail.startsWith('preview/')) {
       final preview = _preview.firstMatch(tail);
@@ -277,22 +261,22 @@ class Gateway {
     }
 
     try {
-      final scope = '$kind/$did/$instance', archive = _archive;
+      final scope = '$kind/$did/$instance';
       var releaseKey = pinned?[1] ?? key;
-      final retained = pinned == null
-          ? null
-          : jsObject(archive?.get(scope, releaseKey));
+      final retained = pinned == null ? null : archive?.get(scope, releaseKey);
       if (pinned != null && retained == null) return _unavailable(404);
       if (replay != null) {
         final after = int.tryParse(url.queryParameters['after'] ?? '-1');
-        if (after == null || after < -1 || after > 9007199254740991)
+        if (after == null || after < -1 || after > 9007199254740991) {
           return _unavailable(400);
-        final rows = archive!.replay(scope, releaseKey, replay, after).toDart;
+        }
         return _data({
-          'receipts': [for (final row in rows) jsObject(row)],
+          'receipts': archive!.replay(scope, releaseKey, replay, after),
         });
       }
-      final pds = retained != null ? null : await publisherPds(did, _transport);
+      final pds = retained != null
+          ? null
+          : await publisherPds(did, env.publicTransport);
       Object? expected;
       if (pinned == null && kind == 'g') {
         final listing = await _record(pds!, did, catalogCollection, key);
@@ -312,11 +296,13 @@ class Gateway {
       final release =
           _object(retained?['release']) ??
           await _record(pds!, did, buildCollection, releaseKey);
-      if (release == null || (expected != null && release['cid'] != expected))
+      if (release == null || (expected != null && release['cid'] != expected)) {
         return _unavailable(404);
+      }
       final manifest = object(release['value']);
-      if (manifestKey(manifest, _assetDid) != releaseKey)
+      if (manifestKey(manifest, _assetDid) != releaseKey) {
         return _unavailable(404);
+      }
       final cid = release['cid'] as String,
           worker = _object(manifest['worker']);
       final code = _files(manifest['files']);
@@ -332,7 +318,7 @@ class Gateway {
         final hash = _cid(file);
         final Uint8List bytes;
         if (retained != null) {
-          bytes = archive!.bytes(scope, releaseKey, hash)!.toDart;
+          bytes = archive!.bytes(scope, releaseKey, hash)!;
         } else {
           final response = await _rpc(pds!, 'com.atproto.sync.getBlob', {
             'did': did,
@@ -341,8 +327,9 @@ class Gateway {
           if (!response.ok) throw StateError('Worker blob unavailable.');
           bytes = await _bytes(response, _size(file));
         }
-        if (bytes.length != _size(file) || fileCid(bytes) != hash)
+        if (bytes.length != _size(file) || fileCid(bytes) != hash) {
           throw StateError('Worker blob verification failed.');
+        }
         return bytes;
       }
 
@@ -351,84 +338,58 @@ class Gateway {
       }
       if (backend != null) {
         if (worker == null) return _unavailable(404);
-        Future<JSString> retain(String target) async {
+        Future<String> retain(String target) async {
           final origin = gameUrl(url, 'b', did, releaseKey);
-          await archive!
-              .save(
-                target,
-                releaseKey,
-                release.jsify() as JSObject,
-                (([String? name]) => hostPromise(() async {
-                  final child = name == null
-                      ? 'release.json'
-                      : 'files/${name.split('/').map(Uri.encodeComponent).join('/')}';
-                  final reply = await fetch(
-                    web.Request(origin.resolve(child).toString().toJS),
-                  );
-                  if (!reply.ok) throw StateError('Release is unavailable.');
-                  return name == null
-                      ? await reply.json().toDart
-                      : (await reply.arrayBuffer().toDart).toDart
-                            .asUint8List()
-                            .toJS;
-                })).toJS,
-              )
-              .toDart;
+          await archive!.save(target, releaseKey, release, ([String? name]) async {
+            final child = name == null
+                ? 'release.json'
+                : 'files/${name.split('/').map(Uri.encodeComponent).join('/')}';
+            final reply = await fetch(HostRequest('GET', origin.resolve(child)));
+            if (!reply.ok) throw StateError('Release is unavailable.');
+            return name == null
+                ? jsonDecode(utf8.decode(reply.syncBytes)) as Object
+                : reply.syncBytes;
+          });
           return gameUrl(
             url,
             'g',
             did,
             target.split('/')[2],
-          ).resolve('at/$releaseKey/').toString().toJS;
+          ).resolve('at/$releaseKey/').toString();
         }
 
         return await invoke.workerRoute(
           invoke.WorkerInvocation(
-            {
-                  'request': request,
-                  'env': env,
-                  'route': backend,
-                  'release': release,
-                  'publisher': did,
-                  'pinned': pinned != null,
-                  'archive': archive,
-                  'releaseKey': releaseKey,
-                  if (archive != null)
-                    'retain': ((String target) => hostPromise(
-                      () => retain(target),
-                    )).toJS,
-                  'productionScope': production,
-                  'scope': scope,
-                  'wasm': ((String module) => hostPromise(
-                    () async => (await wasm(module)).toJS,
-                  )).toJS,
-                  'actionRecord': ((JSObject? raw) => hostPromise(
-                    () => _actionRecord(jsObject(raw)),
-                  )).toJS,
-                  'membership': ((String actor, JSAny? raw) => hostPromise(
-                    () async {
-                      if (!raw.isA<JSString>()) return false.toJS;
-                      final match = (raw as JSString).toDart;
-                      if (!_rosterKey.hasMatch(match)) return false.toJS;
-                      final ownerPds =
-                          pds ?? await publisherPds(did, _transport);
-                      final roster = await _record(
-                        ownerPds,
-                        did,
-                        'dev.livefire.game.participants',
-                        match,
-                      );
-                      final value = _object(roster?['value']);
-                      final members = value?['members'];
-                      return (value?['scope'] == scope &&
-                              value?['release'] == cid &&
-                              members is List &&
-                              members.contains(actor))
-                          .toJS;
-                    },
-                  )).toJS,
-                }.jsify()
-                as JSObject,
+            request: request,
+            env: env,
+            route: backend,
+            release: release,
+            publisher: did,
+            pinned: pinned != null,
+            archive: archive,
+            releaseKey: releaseKey,
+            retain: archive != null ? retain : null,
+            productionScope: production,
+            scope: scope,
+            wasm: wasm,
+            actionRecord: _actionRecord,
+            membership: (String actor, Object? raw) async {
+              if (raw is! String || !_rosterKey.hasMatch(raw)) return false;
+              final ownerPds =
+                  pds ?? await publisherPds(did, env.publicTransport);
+              final roster = await _record(
+                ownerPds,
+                did,
+                'dev.livefire.game.participants',
+                raw,
+              );
+              final value = _object(roster?['value']);
+              final members = value?['members'];
+              return value?['scope'] == scope &&
+                  value?['release'] == cid &&
+                  members is List &&
+                  members.contains(actor);
+            },
           ),
         );
       }
@@ -439,12 +400,9 @@ class Gateway {
             : _agent(base, action, tail, did, request.method, _publisher);
       }
       if (room != null) {
-        final rooms = _rooms;
-        if (rooms == null) return _unavailable(503);
-        return rooms
-            .get(rooms.idFromName('$scope/$room'))
-            .fetch(request)
-            .toDart;
+        final roomStore = rooms;
+        if (roomStore == null) return _unavailable(503);
+        return await roomRequest(request, roomStore, '$scope/$room');
       }
 
       var files = retained == null ? code : _files(retained['files']);
@@ -454,7 +412,7 @@ class Gateway {
       if (retained == null &&
           ref != null &&
           (inventory || path.isNotEmpty && file == null)) {
-        final servicePds = await publisherPds(_assetDid, _transport);
+        final servicePds = await publisherPds(_assetDid, env.publicTransport);
         final setKey = (ref['uri'] as String).split('/').last;
         final set = await _record(
           servicePds,
@@ -474,8 +432,9 @@ class Gateway {
                   'size': _size(entry),
                 },
             ]) !=
-            setKey)
+            setKey) {
           return _unavailable(404);
+        }
         if (file == null) {
           file = _file(assets, path);
           storageDid = _assetDid;
@@ -504,8 +463,9 @@ class Gateway {
         final page = requested == null || requested.isEmpty
             ? manifest['entry'] as String
             : requested;
-        if (!_html.hasMatch(page) || _file(code, page) == null)
+        if (!_html.hasMatch(page) || _file(code, page) == null) {
           return _unavailable(404);
+        }
         final action = _object(manifest['agent']);
         return gameShell({
           'scope': scope,
@@ -554,26 +514,25 @@ class Gateway {
         releaseKey,
       );
     } catch (error) {
-      _log('Game release unavailable', error.toString());
+      stderr.writeln('Game release unavailable: $error');
       return _unavailable(502);
     }
   }
 
-  Future<JSAny?> _actionRecord(HostJson? ref) async {
+  Future<HostJson?> _actionRecord(HostJson? ref) async {
     final uri = ref?['uri'];
     if (uri is! String || !validRecordCid(ref?['cid'])) return null;
     final match = _action.firstMatch(uri);
-    if (match == null || !validDid(match[1]) || ['.', '..'].contains(match[3]))
+    if (match == null || !validDid(match[1]) || ['.', '..'].contains(match[3])) {
       return null;
+    }
     final actor = match[1]!;
-    final pds = await publisherPds(actor, _transport);
+    final pds = await publisherPds(actor, env.publicTransport);
     final row = await _record(pds, actor, match[2]!, match[3]!);
-    return row?['cid'] == ref?['cid']
-        ? {'actor': actor, 'row': row}.jsify()
-        : null;
+    return row?['cid'] == ref?['cid'] ? {'actor': actor, 'row': row} : null;
   }
 
-  Future<web.Response> _readiness(
+  Future<HostResponse> _readiness(
     Json? worker,
     String cid,
     String scope,
@@ -600,22 +559,17 @@ class Gateway {
       final executor = Uri.parse(
         env.text('WORKER_EXECUTOR_URL')!,
       ).resolve('/profiles');
-      final reply = await hostFetch(
-        executor.toString(),
-        web.RequestInit(
-          method: 'POST',
-          redirect: 'error',
-          signal: web.AbortSignal.timeout(5000),
-          headers:
-              {
-                    'Authorization':
-                        'Bearer ${env.text('WORKER_EXECUTOR_TOKEN')}',
-                    'Content-Type': 'application/json',
-                  }.jsify()
-                  as web.HeadersInit,
-          body: jsonEncode({'scope': scope, 'release': cid}).toJS,
-        ),
-      ).toDart;
+      final reply = await fetchWithoutRedirects(
+        executor,
+        method: 'POST',
+        timeout: const Duration(seconds: 5),
+        headers: {
+          'authorization': 'Bearer ${env.text('WORKER_EXECUTOR_TOKEN')}',
+          'content-type': 'application/json',
+        },
+        bodyText: jsonEncode({'scope': scope, 'release': cid}),
+        transport: env.transport,
+      );
       if (!reply.ok) return _unavailable(503);
       final config = object(jsonDecode(utf8.decode(await _bytes(reply, 8192))));
       final enabled = config['enabled'] as List,
@@ -631,36 +585,37 @@ class Gateway {
     });
   }
 
-  Future<web.Response> _serveFile(
-    web.Request request,
+  Future<HostResponse> _serveFile(
+    HostRequest request,
     Json file,
     String did,
     String? pds,
-    _Archive? archive,
+    ReleaseArchive? archive,
     String scope,
     String release,
   ) async {
     final cid = _cid(file), size = _size(file);
     final headers = {
       ..._cors,
-      'Content-Type':
+      'content-type':
           _mime[(file['path'] as String).toLowerCase().split('.').last] ??
           'application/octet-stream',
-      'Content-Length': '$size',
-      'X-Content-Type-Options': 'nosniff',
-      'Cross-Origin-Opener-Policy': 'same-origin',
-      'Cross-Origin-Embedder-Policy': 'require-corp',
-      'Referrer-Policy': 'no-referrer',
-      'Cross-Origin-Resource-Policy': 'cross-origin',
-      'Content-Security-Policy':
+      'content-length': '$size',
+      'x-content-type-options': 'nosniff',
+      'cross-origin-opener-policy': 'same-origin',
+      'cross-origin-embedder-policy': 'require-corp',
+      'referrer-policy': 'no-referrer',
+      'cross-origin-resource-policy': 'cross-origin',
+      'content-security-policy':
           "sandbox allow-scripts allow-pointer-lock; frame-ancestors 'none'; object-src 'none'; form-action 'none'; base-uri 'none'",
-      'Origin-Agent-Cluster': '?1',
+      'origin-agent-cluster': '?1',
     };
-    if (request.method == 'HEAD')
-      return web.Response(null, responseOptions(200, headers));
+    if (request.method == 'HEAD') {
+      return HostResponse(200, headers: headers);
+    }
     final Uint8List? bytes;
     if (archive != null) {
-      bytes = archive.bytes(scope, release, cid)?.toDart;
+      bytes = archive.bytes(scope, release, cid);
     } else {
       final blob = await _rpc(pds!, 'com.atproto.sync.getBlob', {
         'did': did,
@@ -669,13 +624,14 @@ class Gateway {
       if (!blob.ok) return _unavailable(blob.status == 404 ? 404 : 502);
       bytes = await _bytes(blob, size);
     }
-    if (bytes == null || bytes.length != size || fileCid(bytes) != cid)
+    if (bytes == null || bytes.length != size || fileCid(bytes) != cid) {
       return _unavailable(502);
-    return web.Response(bytes.toJS, responseOptions(200, headers));
+    }
+    return HostResponse(200, bytes: bytes, headers: headers);
   }
 }
 
-web.Response _agent(
+HostResponse _agent(
   Uri base,
   Json action,
   String route,
@@ -719,14 +675,15 @@ web.Response _agent(
       "The record collection is ${action['collection']}. Return the published URI and CID to the player.",
     ].join('\n');
   }
-  return web.Response(
-    (method == 'HEAD' ? null : body)?.toJS,
-    responseOptions(200, {
+  return HostResponse(
+    200,
+    text: method == 'HEAD' ? null : body,
+    headers: {
       ..._cors,
-      'X-Content-Type-Options': 'nosniff',
-      'Content-Type': metadata
+      'x-content-type-options': 'nosniff',
+      'content-type': metadata
           ? 'application/json'
           : 'text/plain; charset=utf-8',
-    }),
+    },
   );
 }

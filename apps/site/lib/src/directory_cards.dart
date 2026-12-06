@@ -1,13 +1,12 @@
 import 'dart:convert';
-import 'dart:js_interop';
-
-import 'package:livefire_hosting/livefire_hosting.dart';
-import 'package:web/web.dart' as web;
 
 const _escape = HtmlEscape(
   HtmlEscapeMode(escapeLtGt: true, escapeQuot: true, escapeApos: true),
 );
 String _html(Object? text) => _escape.convert(text?.toString() ?? '');
+
+Map<String, Object?>? _asMap(Object? value) =>
+    value is Map ? Map<String, Object?>.from(value) : null;
 
 String? _link(Object? raw) {
   if (raw is! String) return null;
@@ -15,8 +14,9 @@ String? _link(Object? raw) {
   if (url == null ||
       !['http', 'https'].contains(url.scheme) ||
       url.host.isEmpty ||
-      url.userInfo.isNotEmpty)
+      url.userInfo.isNotEmpty) {
     return null;
+  }
   return (url.path.isEmpty ? url.replace(path: '/') : url).toString();
 }
 
@@ -33,14 +33,19 @@ String _filterLink(String tag, [String cursor = '']) =>
         ),
       );
 
-String _card(HostJson game, HostJson record, String play, bool featured) {
+String _card(
+  Map<String, Object?> game,
+  Map<String, Object?> record,
+  String play,
+  bool featured,
+) {
   final name = _html(record['name']), watch = _link(record['spectateUrl']);
   final screenshots = game['screenshots'];
   final artwork =
       _link(screenshots is List ? screenshots.firstOrNull : null) ??
       _link(game['iconUrl']);
   final tags = record['tags'];
-  final players = hostObject(record['players']), active = game['playingNow'];
+  final players = _asMap(record['players']), active = game['playingNow'];
   final min = players?['min'], max = players?['max'];
   final details = [
     if (min is int && max is int) '${min == max ? min : '$min–$max'} players',
@@ -79,63 +84,58 @@ String _card(HostJson game, HostJson record, String play, bool featured) {
 String _crop(String value, int max) =>
     value.length > max ? value.substring(0, max) : value;
 
-typedef DirectoryReader =
-    Future<web.Response> Function(Uri url, web.RequestInit options);
-
-Future<String> renderDirectory(Uri url, [DirectoryReader? fetch]) async {
+Map<String, String> directoryQueryParams(Uri url) {
   final tag = _crop((url.queryParameters['tag'] ?? '').trim(), 24);
   final cursor = _crop(url.queryParameters['cursor'] ?? '', 512);
-  final params = {
+  return {
     'limit': '24',
     if (tag.isNotEmpty) 'tag': tag,
     if (cursor.isNotEmpty) 'cursor': cursor,
   };
-  try {
-    final api = url.resolve('/api/games').replace(queryParameters: params);
-    final options = web.RequestInit(
-      signal: web.AbortSignal.timeout(6500),
-      redirect: 'manual',
-    );
-    final reply = fetch == null
-        ? await hostFetch(api.toString(), options).toDart
-        : await fetch(api, options);
-    if (!reply.ok) throw StateError('Catalog unavailable.');
-    final results = hostObject(jsonDecode((await reply.text().toDart).toDart))!;
-    final items = results['items'] as List;
-    final cards = <String>[];
-    for (final item in items) {
-      final game = hostObject(item), record = hostObject(game?['record']);
-      final href = _link(record?['playUrl']);
-      if (href == null || record?['name'] is! String || record?['name'] == '')
-        continue;
-      cards.add(
-        _card(
-          game!,
-          record!,
-          href,
-          tag.isEmpty && cursor.isEmpty && cards.isEmpty,
-        ),
-      );
+}
+
+String renderDirectoryFromJson(Uri url, Map<String, Object?> results) {
+  final tag = _crop((url.queryParameters['tag'] ?? '').trim(), 24);
+  final cursor = _crop(url.queryParameters['cursor'] ?? '', 512);
+  final items = results['items'] as List? ?? const [];
+  final cards = <String>[];
+  for (final item in items) {
+    final game = _asMap(item), record = _asMap(game?['record']);
+    final href = _link(record?['playUrl']);
+    if (href == null || record?['name'] is! String || record?['name'] == '') {
+      continue;
     }
-    final explanation = tag.isEmpty
-        ? 'More games'
-        : 'Games tagged <strong>${_html(tag)}</strong>';
-    final empty = tag.isEmpty
-        ? 'There are no games on this page.'
-        : 'There are no published games with this tag.';
-    final next = results['cursor'];
-    return [
-      if (tag.isNotEmpty || cursor.isNotEmpty)
-        '<p class="filter-state">$explanation · <a href="/">See all games</a></p>',
-      if (cards.isEmpty)
-        '<p class="notice">$empty</p>'
-      else
-        '<div class="game-grid">${cards.join()}</div>',
-      if (next is String && next.isNotEmpty && next != cursor)
-        '<a class="more-games" href="${_filterLink(tag, next)}">More games</a>',
-    ].join();
-  } catch (_) {
-    return '<p class="notice" role="status">The game directory is temporarily unavailable. '
-        '<a href="${_filterLink(tag, cursor)}">Try again</a>.</p>';
+    cards.add(
+      _card(
+        game!,
+        record!,
+        href,
+        tag.isEmpty && cursor.isEmpty && cards.isEmpty,
+      ),
+    );
   }
+  final explanation = tag.isEmpty
+      ? 'More games'
+      : 'Games tagged <strong>${_html(tag)}</strong>';
+  final empty = tag.isEmpty
+      ? 'There are no games on this page.'
+      : 'There are no published games with this tag.';
+  final next = results['cursor'];
+  return [
+    if (tag.isNotEmpty || cursor.isNotEmpty)
+      '<p class="filter-state">$explanation · <a href="/">See all games</a></p>',
+    if (cards.isEmpty)
+      '<p class="notice">$empty</p>'
+    else
+      '<div class="game-grid">${cards.join()}</div>',
+    if (next is String && next.isNotEmpty && next != cursor)
+      '<a class="more-games" href="${_filterLink(tag, next)}">More games</a>',
+  ].join();
+}
+
+String directoryErrorHtml(Uri url) {
+  final tag = _crop((url.queryParameters['tag'] ?? '').trim(), 24);
+  final cursor = _crop(url.queryParameters['cursor'] ?? '', 512);
+  return '<p class="notice" role="status">The game directory is temporarily unavailable. '
+      '<a href="${_filterLink(tag, cursor)}">Try again</a>.</p>';
 }

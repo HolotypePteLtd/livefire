@@ -1,10 +1,7 @@
 import 'dart:convert';
-import 'dart:js_interop';
-import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
 
 import 'package:livefire_publishing/livefire_publishing.dart' show validDid;
-import 'package:web/web.dart' as web;
 
 import 'livefire_hosting.dart';
 
@@ -16,8 +13,8 @@ final _internal = RegExp(
 );
 
 Future<Uint8List> publicBytes(
-  web.ReadableStream? stream,
-  web.Headers headers,
+  Stream<List<int>>? stream,
+  HostHeaders headers,
   int limit,
 ) {
   if ((int.tryParse(headers.get('content-length') ?? '') ?? 0) > limit) {
@@ -26,37 +23,58 @@ Future<Uint8List> publicBytes(
   return readBody(stream, limit);
 }
 
-Future<web.Response> fetchWithoutRedirects(
-  Uri url,
-  web.RequestInit options, [
-  JSFunction? transport,
-]) async {
-  final config = _assign(JSObject(), options) as web.RequestInit;
-  config.redirect = 'manual';
-  final response = await fetchUsing(url, config, transport);
+Future<HostResponse> fetchWithoutRedirects(
+  Uri url, {
+  String method = 'GET',
+  Map<String, String> headers = const {},
+  Uint8List? bodyBytes,
+  String? bodyText,
+  Duration timeout = const Duration(seconds: 15),
+  bool streamResponse = false,
+  HostTransport? transport,
+}) async {
+  final client = transport ?? _defaultTransport;
+  final response = await client(
+    HostRequest(
+      method,
+      url,
+      headers: headers,
+      bytes: bodyBytes,
+      text: bodyText,
+    ),
+    timeout: timeout,
+    streamResponse: streamResponse,
+  );
   if (response.status >= 300 && response.status < 400) {
-    await response.body?.cancel().toDart;
+    await response.drain();
     throw StateError('Unexpected upstream redirect.');
   }
   return response;
 }
 
-@JS('Object.assign')
-external JSObject _assign(JSObject target, JSObject source);
+final _sharedClient = HostHttpClient();
+Future<HostResponse> _defaultTransport(
+  HostRequest request, {
+  Duration timeout = const Duration(seconds: 15),
+  bool streamResponse = false,
+}) => _sharedClient.call(
+  request,
+  timeout: timeout,
+  streamResponse: streamResponse,
+);
 
-Future<String> publisherPds(String did, [JSFunction? transport]) async {
+Future<String> publisherPds(String did, [HostTransport? transport]) async {
   if (!validDid(did)) throw StateError('Invalid AT Protocol DID.');
   final target = Uri.parse(
     did.startsWith('did:plc:')
         ? 'https://plc.directory/$did'
         : 'https://${did.substring(8)}/.well-known/did.json',
   );
-  final options = web.RequestInit(signal: web.AbortSignal.timeout(8000));
-  (options as JSObject)['cf'] = {
-    'cacheTtlByStatus': {'200-299': 60, '400-599': 0},
-    'cacheEverything': true,
-  }.jsify();
-  final reply = await fetchWithoutRedirects(target, options, transport);
+  final reply = await fetchWithoutRedirects(
+    target,
+    timeout: const Duration(seconds: 8),
+    transport: transport,
+  );
   if (!reply.ok) throw StateError('Publisher identity unavailable.');
   final doc = hostObject(
     jsonDecode(

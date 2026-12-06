@@ -1,8 +1,6 @@
 import 'dart:convert';
-import 'dart:js_interop';
 
 import 'package:livefire_hosting/livefire_hosting.dart';
-import 'package:web/web.dart' as web;
 
 const _escape = HtmlEscape(
   HtmlEscapeMode(escapeLtGt: true, escapeQuot: true, escapeApos: true),
@@ -10,7 +8,7 @@ const _escape = HtmlEscape(
 
 String _html(Object? value) => _escape.convert(value?.toString() ?? '');
 
-web.Response gameShell(HostJson settings) {
+HostResponse gameShell(HostJson settings) {
   final agent = hostObject(settings['agent']);
   final worker = settings['worker'], guest = settings['allowGuest'] == true;
   final collections = (settings['collections'] as List?) ?? const [];
@@ -59,18 +57,19 @@ web.Response gameShell(HostJson settings) {
     '<iframe title="Game" allow="cross-origin-isolated; fullscreen; autoplay; gamepad" sandbox="allow-scripts allow-pointer-lock allow-downloads"></iframe>'
         '<output></output></main></body></html>',
   ];
-  return web.Response(
-    settings['requestMethod'] == 'HEAD' ? null : content.join().toJS,
-    responseOptions(200, {
-      'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'Referrer-Policy': 'no-referrer',
-      'X-Content-Type-Options': 'nosniff',
-      'Cross-Origin-Opener-Policy': 'same-origin',
-      'Cross-Origin-Embedder-Policy': 'require-corp',
-      'Content-Security-Policy':
+  return HostResponse(
+    200,
+    text: settings['requestMethod'] == 'HEAD' ? null : content.join(),
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      'referrer-policy': 'no-referrer',
+      'x-content-type-options': 'nosniff',
+      'cross-origin-opener-policy': 'same-origin',
+      'cross-origin-embedder-policy': 'require-corp',
+      'content-security-policy':
           "object-src 'none'; frame-ancestors 'none'; form-action 'none'",
-      'Permissions-Policy': 'cross-origin-isolated=*',
-    }),
+      'permissions-policy': 'cross-origin-isolated=*',
+    },
   );
 }

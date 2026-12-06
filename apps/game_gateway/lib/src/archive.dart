@@ -1,30 +1,15 @@
 import 'dart:convert';
-import 'dart:js_interop';
-import 'dart:js_interop_unsafe';
+import 'dart:typed_data';
 
 import 'package:livefire_hosting/livefire_hosting.dart';
 import 'package:livefire_publishing/livefire_publishing.dart';
+import 'package:sqlite3/sqlite3.dart';
 
-@JS('Reflect.apply')
-external JSAny? _apply(JSFunction fn, JSObject receiver, JSArray<JSAny?> args);
+typedef ArchiveLoader = Future<Object> Function([String? path]);
 
-extension type ArchiveDatabase(JSObject _) implements JSObject {
-  external void exec(String sql);
-  external _Statement prepare(String sql);
-
-  JSAny? query(String sql, String method, [List<JSAny?> args = const []]) =>
-      prepare(sql).call(method, args);
-}
-
-extension type _Statement(JSObject value) implements JSObject {
-  JSAny? call(String method, List<JSAny?> args) =>
-      _apply(value.getProperty<JSFunction>(method.toJS), value, args.toJS);
-}
-
-@JSExport()
 class ReleaseArchive {
-  ReleaseArchive(this.db, this.limit) {
-    db.exec(
+  ReleaseArchive(this.db, [this.limit = 1024 * 1024 * 1024]) {
+    db.execute(
       '''PRAGMA foreign_keys=ON;
       CREATE TABLE IF NOT EXISTS releases(scope TEXT, key TEXT, manifest TEXT NOT NULL, files TEXT NOT NULL, expires INTEGER, PRIMARY KEY(scope,key));
       CREATE TABLE IF NOT EXISTS retained_files(scope TEXT, key TEXT, cid TEXT, bytes BLOB NOT NULL,
@@ -36,7 +21,7 @@ class ReleaseArchive {
     );
   }
 
-  final ArchiveDatabase db;
+  final Database db;
   final int limit;
   bool _writing = false;
 
@@ -44,29 +29,29 @@ class ReleaseArchive {
   int get _now => DateTime.now().millisecondsSinceEpoch;
   int get _expiry => _now + _ttl.inMilliseconds;
 
-  void _write(String sql, [List<JSAny?> args = const []]) =>
-      db.query(sql, 'run', args);
-  HostJson? _get(String sql, [List<JSAny?> args = const []]) =>
-      jsObject(db.query(sql, 'get', args));
+  HostJson? _get(String sql, [List<Object?> args = const []]) {
+    final rows = db.select(sql, args);
+    return rows.isEmpty ? null : Map<String, Object?>.of(rows.first);
+  }
 
   void _transaction(void Function() update) {
-    db.exec('BEGIN IMMEDIATE');
+    db.execute('BEGIN IMMEDIATE');
     try {
       update();
-      db.exec('COMMIT');
+      db.execute('COMMIT');
     } catch (_) {
-      db.exec('ROLLBACK');
+      db.execute('ROLLBACK');
       rethrow;
     }
   }
 
-  void prune() => _write('DELETE FROM releases WHERE expires<=?', [_now.toJS]);
+  void prune() => db.execute('DELETE FROM releases WHERE expires<=?', [_now]);
 
-  HostJson? _release(String scope, String key) {
+  HostJson? get(String scope, String key) {
     prune();
     final row = _get(
       'SELECT manifest,files FROM releases WHERE scope=? AND key=?',
-      [scope.toJS, key.toJS],
+      [scope, key],
     );
     return row == null
         ? null
@@ -76,38 +61,35 @@ class ReleaseArchive {
           };
   }
 
-  JSObject? get(String scope, String key) =>
-      _release(scope, key)?.jsify() as JSObject?;
-
-  JSUint8Array? bytes(String scope, String key, String cid) {
-    final row =
-        db.query(
-              'SELECT bytes FROM retained_files WHERE scope=? AND key=? AND cid=?',
-              'get',
-              [scope.toJS, key.toJS, cid.toJS],
-            )
-            as JSObject?;
-    return row?.getProperty<JSUint8Array?>('bytes'.toJS);
+  Uint8List? bytes(String scope, String key, String cid) {
+    final row = _get(
+      'SELECT bytes FROM retained_files WHERE scope=? AND key=? AND cid=?',
+      [scope, key, cid],
+    );
+    final raw = row?['bytes'];
+    return raw is Uint8List ? raw : (raw is List<int> ? Uint8List.fromList(raw) : null);
   }
 
-  JSPromise<JSAny?> save(
+  Future<void> save(
     String scope,
     String key,
-    JSObject metadata,
-    JSFunction load,
-  ) => hostPromise(() async {
-    final release = jsObject(metadata)!;
-    if (hostObject(_release(scope, key)?['release'])?['cid'] == release['cid'])
-      return null;
-    if (_writing)
+    HostJson release,
+    ArchiveLoader load,
+  ) async {
+    if (hostObject(get(scope, key)?['release'])?['cid'] == release['cid']) {
+      return;
+    }
+    if (_writing) {
       throw StateError('Another release is being retained. Retry shortly.');
+    }
     _writing = true;
     try {
-      final manifest = jsObject(await hostResult(load.callAsFunction()))!;
-      if (manifest['cid'] != release['cid'])
+      final manifest = hostObject(await load())!;
+      if (manifest['cid'] != release['cid']) {
         throw StateError('Release changed.');
+      }
       final files = (manifest['files'] as List).cast<Json>();
-      final blobs = <String, JSUint8Array>{};
+      final blobs = <String, Uint8List>{};
       var count = 0;
       for (final file in files) {
         final blob = object(file['blob']);
@@ -115,17 +97,14 @@ class ReleaseArchive {
         if (blobs.containsKey(cid)) continue;
         final size = blob['size'] as int;
         count += size;
-        if (count > maxBuild)
+        if (count > maxBuild) {
           throw StateError('Release exceeds archive limit.');
-        final raw =
-            await hostResult(
-                  load.callAsFunction(null, (file['path'] as String).toJS),
-                )
-                as JSUint8Array;
-        final data = raw.toDart;
-        if (data.length != size || fileCid(data) != cid)
+        }
+        final data = await load(file['path'] as String) as Uint8List;
+        if (data.length != size || fileCid(data) != cid) {
           throw StateError('Release file unavailable.');
-        blobs[cid] = raw;
+        }
+        blobs[cid] = data;
       }
       _transaction(() {
         final stored =
@@ -133,103 +112,103 @@ class ReleaseArchive {
                   'SELECT coalesce(sum(length(bytes)),0) AS n FROM retained_files',
                 )!['n']
                 as int;
-        if (stored + count > limit)
+        if (stored + count > limit) {
           throw StateError('Archive capacity reached.');
-        _write('INSERT INTO releases VALUES(?,?,?,?,?)', [
-          scope.toJS,
-          key.toJS,
-          jsonEncode(release).toJS,
-          jsonEncode(files).toJS,
-          _expiry.toJS,
+        }
+        db.execute('INSERT INTO releases VALUES(?,?,?,?,?)', [
+          scope,
+          key,
+          jsonEncode(release),
+          jsonEncode(files),
+          _expiry,
         ]);
         final put = db.prepare('INSERT INTO retained_files VALUES(?,?,?,?)');
-        for (final entry in blobs.entries) {
-          put.call('run', [scope.toJS, key.toJS, entry.key.toJS, entry.value]);
+        try {
+          for (final entry in blobs.entries) {
+            put.execute([scope, key, entry.key, entry.value]);
+          }
+        } finally {
+          put.dispose();
         }
       });
-      return null;
     } finally {
       _writing = false;
     }
-  });
+  }
 
   // Keep the release past expiry if a ruling awaits confirmation or redelivery.
   void hold(String scope, String key, String request) {
-    _write(
+    db.execute(
       "INSERT OR IGNORE INTO retained_matches VALUES(?,?,?,-1,'pending')",
-      [scope.toJS, key.toJS, request.toJS],
+      [scope, key, request],
     );
-    _write('UPDATE releases SET expires=NULL WHERE scope=? AND key=?', [
-      scope.toJS,
-      key.toJS,
+    db.execute('UPDATE releases SET expires=NULL WHERE scope=? AND key=?', [
+      scope,
+      key,
     ]);
   }
 
-  JSAny? replay(String scope, String key, String match, int after) {
-    final rows =
-        db.query(
-              'SELECT receipt FROM replay WHERE scope=? AND key=? AND match=? AND sequence>? ORDER BY sequence LIMIT 20',
-              'all',
-              [scope.toJS, key.toJS, match.toJS, after.toJS],
-            )
-            as JSArray<JSObject>;
+  List<HostJson> replay(String scope, String key, String match, int after) {
+    final rows = db.select(
+      'SELECT receipt FROM replay WHERE scope=? AND key=? AND match=? AND sequence>? ORDER BY sequence LIMIT 20',
+      [scope, key, match, after],
+    );
     return [
-      for (final row in rows.toDart)
-        jsonDecode(jsObject(row)!['receipt'] as String),
-    ].jsify();
+      for (final row in rows)
+        hostObject(jsonDecode(row['receipt'] as String))!,
+    ];
   }
 
   void settle(
     String scope,
     String key,
     String request,
-    JSObject? rawReceipt, [
-    JSObject? record,
+    HostJson? receipt, [
+    HostJson? record,
   ]) {
-    final receipt = jsObject(rawReceipt);
     _transaction(() {
       if (record != null) {
         final match = (receipt!['match'] as String).split('/').last;
-        _write('INSERT OR IGNORE INTO replay VALUES(?,?,?,?,?)', [
-          scope.toJS,
-          key.toJS,
-          match.toJS,
-          (receipt['sequence'] as int).toJS,
-          stringify(record)!.toJS,
+        db.execute('INSERT OR IGNORE INTO replay VALUES(?,?,?,?,?)', [
+          scope,
+          key,
+          match,
+          receipt['sequence'] as int,
+          jsonEncode(record),
         ]);
       }
       if (receipt != null) {
-        _write(
+        db.execute(
           'INSERT INTO retained_matches VALUES(?,?,?,?,?) ON CONFLICT(scope,key,match) DO UPDATE SET '
           'sequence=excluded.sequence,status=excluded.status WHERE excluded.sequence>retained_matches.sequence',
           [
-            scope.toJS,
-            key.toJS,
-            (receipt['match'] as String).toJS,
-            (receipt['sequence'] as int).toJS,
-            (receipt['status'] as String).toJS,
+            scope,
+            key,
+            receipt['match'] as String,
+            receipt['sequence'] as int,
+            receipt['status'] as String,
           ],
         );
       }
-      _write(
+      db.execute(
         "DELETE FROM retained_matches WHERE scope=? AND key=? AND match=? AND status='pending'",
-        [scope.toJS, key.toJS, request.toJS],
+        [scope, key, request],
       );
       if (_get(
             "SELECT 1 FROM retained_matches WHERE scope=? AND key=? AND status!='closed' LIMIT 1",
-            [scope.toJS, key.toJS],
+            [scope, key],
           ) ==
           null) {
-        _write(
+        db.execute(
           'UPDATE releases SET expires=coalesce(expires,?) WHERE scope=? AND key=?',
-          [_expiry.toJS, scope.toJS, key.toJS],
+          [_expiry, scope, key],
         );
       }
     });
   }
 
-  void remove(String scope, String key) => _write(
+  void remove(String scope, String key) => db.execute(
     'DELETE FROM releases WHERE scope=? AND key=?',
-    [scope.toJS, key.toJS],
+    [scope, key],
   );
 }

@@ -1,10 +1,8 @@
 import 'dart:convert';
-import 'dart:js_interop';
 import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:livefire_publishing/livefire_publishing.dart';
-import 'package:web/web.dart' as web;
 
 import 'livefire_hosting.dart';
 import 'public_repository.dart';
@@ -15,14 +13,14 @@ const _anchor = 'dev.livefire.game.assetBlob';
 final _bearer = RegExp(r'^Bearer ([0-9a-f]{64})$');
 
 int get _now => DateTime.now().millisecondsSinceEpoch ~/ 1000;
-web.Response _reply(HostJson data, [int status = 200]) =>
-    jsonResponse(data, status, {'Cache-Control': 'no-store'});
+HostResponse _reply(HostJson data, [int status = 200]) =>
+    jsonResponse(data, status, {'cache-control': 'no-store'});
 Never _reject(String message, [int status = 400]) =>
     throw PublishingException(message, status: status);
 
 Future<HostJson> _json(
-  web.ReadableStream? stream,
-  web.Headers headers, [
+  Stream<List<int>>? stream,
+  HostHeaders headers, [
   int limit = maxManifest + 16384,
 ]) async => hostObject(
   jsonDecode(utf8.decode(await publicBytes(stream, headers, limit))),
@@ -33,7 +31,7 @@ Future<HostJson?> _lookup(
   String did,
   String collection,
   String key, [
-  JSFunction? transport,
+  HostTransport? transport,
 ]) async {
   final target = Uri.parse(pds)
       .resolve('/xrpc/com.atproto.repo.getRecord')
@@ -42,8 +40,8 @@ Future<HostJson?> _lookup(
       );
   final reply = await fetchWithoutRedirects(
     target,
-    web.RequestInit(signal: web.AbortSignal.timeout(12000)),
-    transport,
+    timeout: const Duration(seconds: 12),
+    transport: transport,
   );
   if (reply.status == 404) return null;
   final row = await _json(reply.body, reply.headers);
@@ -64,30 +62,32 @@ class AssetUploads {
 
   String get _did => _env.text('ASSET_DID')!;
   String get _pds => _env.text('ASSET_PDS_ORIGIN') ?? 'https://pds.example.com';
-  HostDatabase get _db => _env.binding<HostDatabase>('PUBLISHERS')!;
+  HostDatabase get _db => _env.database!;
 
-  Future<web.Response> handle(web.Request request, List<String> parts) async {
+  Future<HostResponse> handle(HostRequest request, List<String> parts) async {
     try {
       if (!validDid(_env.text('ASSET_DID')) ||
           _env.text('ASSET_SIGNING_KEY')?.isNotEmpty != true ||
-          _env.binding<HostDatabase>('PUBLISHERS') == null) {
+          _env.database == null) {
         _reject('Livefire asset hosting is unavailable.', 503);
       }
       final secret = _bearer.firstMatch(
-        request.headers.get('Authorization') ?? '',
+        request.headers.get('authorization') ?? '',
       )?[1];
       if (secret == null) _reject('A publisher upload token is required.', 401);
       final hash = hashSecret(secret);
-      if (parts.isEmpty && request.method == 'POST')
+      if (parts.isEmpty && request.method == 'POST') {
         return await _open(request, hash);
+      }
       final session = await _db
           .prepare(
             'SELECT owner,plan FROM asset_uploads WHERE token_hash=? AND expires>?',
           )
           .bind([hash, _now])
           .firstRow();
-      if (session == null)
+      if (session == null) {
         _reject('Upload expired. Select the folder again to resume.', 401);
+      }
       final owner = session['owner'] as String;
       final plan = (jsonDecode(session['plan'] as String) as List).cast<Json>();
       if (parts.length == 1 &&
@@ -116,22 +116,20 @@ class AssetUploads {
       final binary = data is Uint8List;
       final reply = await fetchWithoutRedirects(
         Uri.parse(_pds).resolve('/xrpc/com.atproto.repo.$method'),
-        web.RequestInit(
-          method: 'POST',
-          signal: web.AbortSignal.timeout(25000),
-          headers:
-              {
-                    'Authorization': 'Bearer $token',
-                    'Content-Type': binary
-                        ? 'application/octet-stream'
-                        : 'application/json',
-                  }.jsify()
-                  as web.HeadersInit,
-          body: binary ? data.toJS : jsonEncode(data).toJS,
-        ),
+        method: 'POST',
+        timeout: const Duration(seconds: 25),
+        headers: {
+          'authorization': 'Bearer $token',
+          'content-type': binary
+              ? 'application/octet-stream'
+              : 'application/json',
+        },
+        bodyBytes: binary ? data : null,
+        bodyText: binary ? null : jsonEncode(data),
+        transport: _env.transport,
       );
       if (reply.ok) return _json(reply.body, reply.headers);
-      await reply.body?.cancel().toDart;
+      await reply.drain();
       if (reply.status != 401 || retry) break;
     }
     throw StateError('Asset repository refused the write.');
@@ -143,7 +141,8 @@ class AssetUploads {
     HostJson value,
     bool Function(HostJson) check,
   ) async {
-    Future<HostJson?> read() => _lookup(_pds, _did, collection, key);
+    Future<HostJson?> read() =>
+        _lookup(_pds, _did, collection, key, _env.transport);
     var stored = await read();
     if (stored == null) {
       try {
@@ -163,8 +162,9 @@ class AssetUploads {
         if (stored == null) rethrow;
       }
     }
-    if (!check(hostObject(stored['value'])!))
+    if (!check(hostObject(stored['value'])!)) {
       throw StateError('Conflicting asset record.');
+    }
     return stored;
   }
 
@@ -200,13 +200,14 @@ class AssetUploads {
           .bind([owner, key, max(16384, size)])
           .execute();
     } catch (error) {
-      if (error.toString().contains('asset quota'))
+      if (error.toString().contains('asset quota')) {
         _reject('Livefire asset storage quota reached.', 413);
+      }
       rethrow;
     }
   }
 
-  Future<web.Response> _open(web.Request request, String hash) async {
+  Future<HostResponse> _open(HostRequest request, String hash) async {
     final HostJson data;
     try {
       data = await _json(request.body, request.headers);
@@ -236,10 +237,15 @@ class AssetUploads {
         _reject('This upload belongs to another release.', 403);
       }
     } else {
-      final transport = _env.binding<JSFunction>('PUBLIC_FETCH');
-      final pds = await publisherPds(did, transport);
+      final pds = await publisherPds(did, _env.publicTransport);
       final grant = hostObject(
-        (await _lookup(pds, did, grantCollection, key, transport))?['value'],
+        (await _lookup(
+          pds,
+          did,
+          grantCollection,
+          key,
+          _env.publicTransport,
+        ))?['value'],
       );
       final rawExpiry = grant?['expiresAt'];
       final expiry = rawExpiry is String
@@ -283,16 +289,17 @@ class AssetUploads {
     });
   }
 
-  Future<web.Response> _receive(
-    web.Request request,
+  Future<HostResponse> _receive(
+    HostRequest request,
     String owner,
     List<Json> plan,
     String cid,
   ) async {
     final file = plan.where((file) => file['cid'] == cid).firstOrNull;
     if (file == null) _reject('File is outside the approved release.', 403);
-    if ((await _ready(owner, [file])).containsKey(cid))
+    if ((await _ready(owner, [file])).containsKey(cid)) {
       return _reply({'ok': true});
+    }
     final size = file['size'] as int;
     final Uint8List bytes;
     try {
@@ -300,8 +307,9 @@ class AssetUploads {
     } catch (_) {
       _reject('File exceeds its declared size.', 413);
     }
-    if (bytes.length != size || fileCid(bytes) != cid)
+    if (bytes.length != size || fileCid(bytes) != cid) {
       _reject('File differs from the approved release.');
+    }
     await _reserve(owner, cid, size);
     bool matches(Object? raw) {
       final blob = hostObject(raw);
@@ -312,11 +320,12 @@ class AssetUploads {
     }
 
     // An immutable anchor preserves the uploaded blob if finalization stops.
-    var stored = await _lookup(_pds, _did, _anchor, cid);
+    var stored = await _lookup(_pds, _did, _anchor, cid, _env.transport);
     if (stored == null) {
       final blob = (await _write('uploadBlob', bytes))['blob'];
-      if (!matches(blob))
+      if (!matches(blob)) {
         throw StateError('PDS returned different asset bytes.');
+      }
       stored = await _createOnce(_anchor, cid, {
         r'$type': _anchor,
         'blob': blob,
@@ -333,7 +342,7 @@ class AssetUploads {
     return _reply({'ok': true});
   }
 
-  Future<web.Response> _finish(String owner, List<Json> plan) async {
+  Future<HostResponse> _finish(String owner, List<Json> plan) async {
     final known = await _ready(owner, plan);
     if (plan.any((file) => !known.containsKey(file['cid']))) {
       _reject('Upload the missing files before completing this release.', 409);
@@ -348,8 +357,9 @@ class AssetUploads {
       ],
     };
     final size = utf8.encode(jsonEncode(value)).length;
-    if (size > maxManifest)
+    if (size > maxManifest) {
       _reject('The asset record exceeds the release metadata limit.', 413);
+    }
     await _reserve(owner, key, size);
     final stored = await _createOnce(
       assetCollection,

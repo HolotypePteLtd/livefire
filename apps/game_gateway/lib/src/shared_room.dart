@@ -1,37 +1,74 @@
-import 'dart:js_interop';
+import 'dart:convert';
 
 import 'package:livefire_hosting/livefire_hosting.dart';
-import 'package:web/web.dart' as web;
+import 'package:sqlite3/sqlite3.dart';
 
 const _headers = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, PUT, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
-  'Cache-Control': 'no-store',
-  'Cross-Origin-Resource-Policy': 'cross-origin',
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'GET, PUT, OPTIONS',
+  'access-control-allow-headers': 'Content-Type',
+  'cache-control': 'no-store',
+  'cross-origin-resource-policy': 'cross-origin',
 };
-const _initial = {'version': 0, 'state': null};
+const _initial = <String, Object?>{'version': 0, 'state': null};
 
-extension type RoomStorage(JSObject _) implements JSObject {
-  external JSAny? get(String key);
-  external JSAny? put(String key, JSAny? value);
-  external JSAny? transaction(JSFunction action);
-}
-
-web.Response _response(Object? value, [int status = 200]) =>
+HostResponse _response(Object? value, [int status = 200]) =>
     jsonResponse(value, status, _headers);
 
-Future<web.Response> roomRequest(
-  web.Request request,
-  RoomStorage storage,
+class RoomStore {
+  RoomStore(this.db) {
+    db.execute(
+      'CREATE TABLE IF NOT EXISTS rooms(id TEXT PRIMARY KEY, value TEXT NOT NULL)',
+    );
+  }
+
+  final Database db;
+
+  HostJson get(String id) {
+    final rows = db.select('SELECT value FROM rooms WHERE id=?', [id]);
+    if (rows.isEmpty) return _initial;
+    return hostObject(jsonDecode(rows.first['value'] as String)) ?? _initial;
+  }
+
+  ({int status, HostJson value}) compareAndSwap(
+    String id,
+    int version,
+    Object? state,
+  ) {
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      final current = get(id);
+      if (current['version'] != version) {
+        db.execute('COMMIT');
+        return (status: 409, value: current);
+      }
+      final updated = <String, Object?>{
+        'version': version + 1,
+        'state': state,
+      };
+      db.execute('INSERT OR REPLACE INTO rooms(id, value) VALUES(?, ?)', [
+        id,
+        jsonEncode(updated),
+      ]);
+      db.execute('COMMIT');
+      return (status: 200, value: updated);
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+}
+
+Future<HostResponse> roomRequest(
+  HostRequest request,
+  RoomStore store,
+  String roomId,
 ) async {
   switch (request.method) {
     case 'OPTIONS':
-      return web.Response(null, responseOptions(204, _headers));
+      return HostResponse(204, headers: _headers);
     case 'GET':
-      return _response(
-        jsObject(await hostResult(storage.get('game'))) ?? _initial,
-      );
+      return _response(store.get(roomId));
     case 'PUT':
       break;
     default:
@@ -59,21 +96,6 @@ Future<web.Response> roomRequest(
       !body!.containsKey('state')) {
     return _response({'error': 'Expected version and state.'}, 400);
   }
-  // Each room is scoped by its game and opaque invitation. Perform the
-  // version check and put in the host's transaction.
-  final result = await hostResult(
-    storage.transaction(
-      ((RoomStorage txn) => (() async {
-        final current = jsObject(await hostResult(txn.get('game'))) ?? _initial;
-        if (current['version'] != version) {
-          return {'status': 409, 'value': current}.jsify();
-        }
-        final updated = {'version': version + 1, 'state': body!['state']};
-        await hostResult(txn.put('game', updated.jsify()));
-        return {'status': 200, 'value': updated}.jsify();
-      })().toJS).toJS,
-    ),
-  );
-  final reply = jsObject(result)!;
-  return _response(reply['value'], reply['status'] as int);
+  final reply = store.compareAndSwap(roomId, version, body['state']);
+  return _response(reply.value, reply.status);
 }

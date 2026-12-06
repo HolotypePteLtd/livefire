@@ -1,18 +1,5 @@
-node_modules/
-dist/
-.astro/
-
-# Generated at build time by tool/static.dart gen.
-public/llms.txt
-public/llms-full.txt
-
-# Generated Starlight content adapter.
-/src/content.config.ts
-
-# Pages entry points generated from the Dart route handlers.
-functions/
-
-# Standalone CLI archives built by another target host.
+.dart_tool/
+build/
+public/directory.dart.js
+public/publish/
 agent-downloads/
-
-/selfhost.mjs

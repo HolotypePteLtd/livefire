@@ -71,7 +71,3 @@ For the CLI, set `defaultContext` to a name in your local
 `~/.config/livefire/config.json`. Provide `publisher`, `gateway`, and
 `assetDid` under that context. Read the asset DID from the installation
 settings without sharing the rest of that file. [CLI configuration](../../apps/cli/README.md)
-
-Cloudflare deployments can use the example Wrangler configs in the site
-and gateway apps. Add your own project and database bindings, and supply
-the same installation settings. [Site example](../../apps/site/wrangler.example.toml) · [Gateway example](../../apps/game_gateway/wrangler.example.jsonc)

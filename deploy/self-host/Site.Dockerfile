@@ -1,40 +1,39 @@
-FROM dart:stable AS dart
-
-FROM node:24-bookworm-slim AS build
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git \
-    && rm -rf /var/lib/apt/lists/*
-COPY --from=dart /usr/lib/dart /usr/lib/dart
-ENV PATH=/usr/lib/dart/bin:$PATH
-WORKDIR /src/apps/site
-COPY apps/site/package*.json ./
-RUN npm ci
+FROM dart:stable AS build
+WORKDIR /src
 COPY docs /src/docs
-COPY tool/compile_js.dart tool/build_node_host.dart tool/build_files.dart /src/tool/
-COPY packages /src/packages
-COPY apps/site ./
-COPY apps/publisher /src/apps/publisher
-COPY apps/cli /src/apps/cli
-COPY apps/game_gateway/pubspec.* /src/apps/game_gateway/
-COPY apps/game_gateway/tool /src/apps/game_gateway/tool
-COPY apps/game_gateway/lib /src/apps/game_gateway/lib
-COPY apps/game_gateway/web /src/apps/game_gateway/web
+COPY tool/compile_js.dart tool/build_files.dart /src/tool/
+COPY packages/livefire /src/packages/livefire
+COPY packages/livefire_hosting /src/packages/livefire_hosting
+COPY packages/livefire_publishing /src/packages/livefire_publishing
+COPY apps/site /src/apps/site
 ARG PUBLISHER_ORIGIN
 ARG GAME_ORIGIN
 ARG ASSET_NODE_ORIGIN
 ARG ASSET_PDS_ORIGIN
 ARG ASSET_DID
-RUN npm run build:pages
+WORKDIR /src/apps/site
+RUN dart pub get && \
+    (cd publisher && dart pub get) && \
+    PUBLISHER_ORIGIN="$PUBLISHER_ORIGIN" \
+    GAME_ORIGIN="$GAME_ORIGIN" \
+    ASSET_NODE_ORIGIN="$ASSET_NODE_ORIGIN" \
+    ASSET_PDS_ORIGIN="$ASSET_PDS_ORIGIN" \
+    ASSET_DID="$ASSET_DID" \
+    dart run tool/build_site.dart --offline && \
+    dart compile exe bin/site.dart -o /tmp/livefire-site
 
-FROM node:24-bookworm-slim
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libsqlite3-0 \
+    && rm -rf /var/lib/apt/lists/* \
+    && ln -s "$(dpkg-query -L libsqlite3-0 | grep '/libsqlite3[.]so[.]0$')" /usr/local/lib/libsqlite3.so \
+    && ldconfig \
+    && useradd --system --uid 10001 --no-create-home site && mkdir -p /data /app && chown -R site:site /data /app
+COPY --from=build /tmp/livefire-site /usr/local/bin/livefire-site
+COPY --from=build /src/apps/site/public /app/public
+COPY --from=build /src/apps/site/content /app/content
+COPY --from=build /src/apps/site/migrations /app/migrations
+USER site
 WORKDIR /app
-COPY --from=build /src/apps/site/dist apps/site/dist
-COPY --from=build /src/apps/game_gateway/build/*.mjs apps/game_gateway/build/
-COPY --from=build /src/apps/site/selfhost.mjs apps/site/
-COPY apps/site/package.json apps/site/
-COPY --from=build /src/apps/site/build/*.mjs apps/site/build/
-COPY apps/site/migrations apps/site/migrations/
-RUN chmod -R a+rX /app && mkdir /data && chown node:node /data
-USER node
-ENV SITE_DATA=/data/publishers.sqlite3 LISTEN_HOST=0.0.0.0 PORT=8082
+ENV SITE_DATA=/data/publishers.sqlite3 SITE_PUBLIC_DIR=/app/public SITE_DOCS_DIR=/app/content/docs SITE_MIGRATIONS_DIR=/app/migrations LISTEN_HOST=0.0.0.0 PORT=8082
 EXPOSE 8082
-CMD ["node", "apps/site/selfhost.mjs"]
+CMD ["livefire-site"]

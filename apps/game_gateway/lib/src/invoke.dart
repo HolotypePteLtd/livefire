@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:js_interop';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -7,19 +6,21 @@ import 'package:crypto/crypto.dart';
 import 'package:livefire_hosting/livefire_hosting.dart';
 import 'package:livefire_hosting/public_repository.dart';
 import 'package:livefire_publishing/livefire_publishing.dart';
-import 'package:web/web.dart' as web;
+
+import 'archive.dart';
 
 final _id = RegExp(r'^[0-9a-f]{64}$');
 final _flow = RegExp(r'^[A-Za-z0-9_-]{20,100}$');
 final _publicKey = RegExp(r'^[a-zA-Z0-9_-]{43}$');
 final _requestId = RegExp(r'^[a-zA-Z0-9_-]{16,80}$');
 
-web.Response _reply(Object? value, [int status = 200, String? cookie]) =>
-    jsonResponse(value, status, {
-      'Cache-Control': 'no-store',
-      'Set-Cookie': ?cookie,
-    });
-web.Response _fail(String message, int status) =>
+HostResponse _reply(
+  Object? value, [
+  int status = 200,
+  List<String> cookies = const [],
+]) => jsonResponse(value, status, {'cache-control': 'no-store'}, cookies);
+
+HostResponse _fail(String message, int status) =>
     _reply({'error': message}, status);
 
 bool _origin(String? raw) {
@@ -52,55 +53,53 @@ Json? objectOrNull(Object? value) => value is Json ? value : null;
 List _callers(Json? descriptor) => descriptor?['callers'] as List? ?? const [];
 List _caps(Json descriptor) => descriptor['capabilities'] as List;
 
-bool _trusted(web.Request request, {bool external = false}) =>
+bool _trusted(HostRequest request, {bool external = false}) =>
     request.method == 'POST' &&
-    (external ||
-        request.headers.get('Origin') == Uri.parse(request.url).origin) &&
-    request.headers.get('Content-Type')?.split(';').first == 'application/json';
+    (external || request.headers.get('origin') == request.url.origin) &&
+    request.headers.get('content-type')?.split(';').first == 'application/json';
 
-Future<Json> _body(web.Response response, int limit) async => object(
+Future<Json> _body(HostResponse response, int limit) async => object(
   jsonDecode(
     utf8.decode(await publicBytes(response.body, response.headers, limit)),
   ),
 );
 
-Future<web.Response> _fetch(
+Future<HostResponse> _fetch(
+  HostEnv env,
   Uri url, {
   Json? data,
   Map<String, String> headers = const {},
-  web.AbortSignal? signal,
-  int timeout = 5000,
-}) => hostFetch(
-  url.toString(),
-  web.RequestInit(
-    method: data == null ? 'GET' : 'POST',
-    redirect: 'error',
-    signal: signal ?? web.AbortSignal.timeout(timeout),
-    headers:
-        {
-              ...headers,
-              if (data != null) 'Content-Type': 'application/json',
-            }.jsify()
-            as web.HeadersInit,
-    body: data == null ? null : jsonEncode(data).toJS,
-  ),
-).toDart;
+  int timeoutMs = 5000,
+  bool streamResponse = false,
+}) => fetchWithoutRedirects(
+  url,
+  method: data == null ? 'GET' : 'POST',
+  timeout: Duration(milliseconds: timeoutMs),
+  headers: {
+    ...headers,
+    if (data != null) 'content-type': 'application/json',
+  },
+  bodyText: data == null ? null : jsonEncode(data),
+  streamResponse: streamResponse,
+  transport: env.transport,
+);
 
-Future<web.Response> _executor(
+Future<HostResponse> _executor(
   HostEnv env,
   String path,
   Json data, {
   bool room = false,
-  web.AbortSignal? signal,
-  required int timeout,
+  bool streamResponse = false,
+  required int timeoutMs,
 }) => _fetch(
+  env,
   Uri.parse(
     env.text(room ? 'WORKER_ROOM_URL' : 'WORKER_EXECUTOR_URL')!,
   ).resolve(path),
   data: data,
-  headers: {'Authorization': "Bearer ${env.text('WORKER_EXECUTOR_TOKEN')}"},
-  signal: signal,
-  timeout: timeout,
+  headers: {'authorization': "Bearer ${env.text('WORKER_EXECUTOR_TOKEN')}"},
+  streamResponse: streamResponse,
+  timeoutMs: timeoutMs,
 );
 
 Future<bool> validateRoomWorker(HostEnv env, Uint8List bytes) async {
@@ -110,20 +109,21 @@ Future<bool> validateRoomWorker(HostEnv env, Uint8List bytes) async {
     '/validate',
     {'module': base64Encode(bytes)},
     room: true,
-    timeout: 5000,
+    timeoutMs: 5000,
   );
-  await result.body?.cancel().toDart;
+  await result.drain();
   return result.ok;
 }
 
 /// Room traffic uses its ticket without loading a listing or a repository.
-Future<web.Response> roomTransport(
-  web.Request request,
+Future<HostResponse> roomTransport(
+  HostRequest request,
   HostEnv env,
   String action,
 ) async {
-  if (!roomWorkerEnabled(env))
+  if (!roomWorkerEnabled(env)) {
     return _fail('Room workers are unavailable.', 503);
+  }
   if (!_trusted(request)) return _fail('Use the trusted player shell.', 403);
   final HostJson? body;
   try {
@@ -132,8 +132,9 @@ Future<web.Response> roomTransport(
     return _fail('Invalid room request.', 400);
   }
   final ticket = body?['ticket'];
-  if (ticket is! String || !_id.hasMatch(ticket))
+  if (ticket is! String || !_id.hasMatch(ticket)) {
     return _fail('Invalid room ticket.', 400);
+  }
   try {
     final result = await _executor(
       env,
@@ -144,8 +145,8 @@ Future<web.Response> roomTransport(
           'input': body['input'],
       },
       room: true,
-      signal: action == 'stream' ? request.signal : null,
-      timeout: 5000,
+      streamResponse: action == 'stream',
+      timeoutMs: 5000,
     );
     if (action == 'stream' && result.ok) return result;
     return _reply(await _body(result, 8192), result.status);
@@ -154,33 +155,38 @@ Future<web.Response> roomTransport(
   }
 }
 
-extension type _Archive(JSObject _) implements JSObject {
-  external JSObject? get(String scope, String key);
-  external void hold(String scope, String key, String request);
-  external void settle(
-    String scope,
-    String key,
-    String request,
-    JSAny? receipt,
-    JSAny? record,
-  );
-}
+class WorkerInvocation {
+  WorkerInvocation({
+    required this.request,
+    required this.env,
+    required this.route,
+    required this.release,
+    required this.publisher,
+    required this.scope,
+    this.productionScope,
+    this.releaseKey,
+    this.pinned = false,
+    this.archive,
+    this.retain,
+    required this.actionRecord,
+    required this.membership,
+    required this.wasm,
+  });
 
-extension type WorkerInvocation(JSObject _) implements JSObject {
-  external web.Request get request;
-  external HostEnv get env;
-  external String get route;
-  external JSObject get release;
-  external String get publisher;
-  external String get scope;
-  external String? get productionScope;
-  external String? get releaseKey;
-  external JSBoolean? get pinned;
-  external _Archive? get archive;
-  external JSFunction? get retain;
-  external JSAny? actionRecord(JSAny? ref);
-  external JSAny? membership(String owner, JSAny? match);
-  external JSAny? wasm(String module);
+  final HostRequest request;
+  final HostEnv env;
+  final String route;
+  final Json release;
+  final String publisher;
+  final String scope;
+  final String? productionScope;
+  final String? releaseKey;
+  final bool pinned;
+  final ReleaseArchive? archive;
+  final Future<String> Function(String target)? retain;
+  final Future<HostJson?> Function(HostJson? ref) actionRecord;
+  final Future<bool> Function(String actor, Object? match) membership;
+  final Future<Uint8List> Function(String module) wasm;
 }
 
 class _SessionCookies {
@@ -201,8 +207,8 @@ class _SessionCookies {
     return '$name=$payload.${_tag(name, payload)}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=$ttl';
   }
 
-  (Object?, int)? read(web.Request request, String name) {
-    final cookie = (request.headers.get('Cookie') ?? '')
+  (Object?, int)? read(HostRequest request, String name) {
+    final cookie = (request.headers.get('cookie') ?? '')
         .split(RegExp(r';\s*'))
         .where((part) => part.startsWith('$name='))
         .firstOrNull;
@@ -219,24 +225,26 @@ class _SessionCookies {
         jsonDecode(utf8.decode(base64Decode(parts[0]))) as List;
     if (value == null ||
         expires is! int ||
-        expires * 1000 <= DateTime.now().millisecondsSinceEpoch)
+        expires * 1000 <= DateTime.now().millisecondsSinceEpoch) {
       return null;
+    }
     return (value, expires);
   }
 }
 
-Future<web.Response> workerRoute(WorkerInvocation call) async {
+Future<HostResponse> workerRoute(WorkerInvocation call) async {
   final env = call.env, request = call.request;
   if (!workerEnabled(env)) return _fail('Worker hosting is unavailable.', 503);
-  if (!_trusted(request, external: call.route == 'deliver'))
+  if (!_trusted(request, external: call.route == 'deliver')) {
     return _fail('Use the trusted player shell.', 403);
+  }
   final HostJson? input;
   try {
     input = await readObject(request.body, 24576);
   } catch (_) {
     return _fail('Invalid request.', 400);
   }
-  final release = jsObject(call.release)!;
+  final release = call.release;
   if (input == null || input['release'] != release['cid']) {
     return _fail('The release changed. Reload the game.', 409);
   }
@@ -251,7 +259,7 @@ class _Worker {
   Json body;
 
   HostEnv get _env => call.env;
-  web.Request get _request => call.request;
+  HostRequest get _request => call.request;
   String get _route => call.route;
   String get _scope => call.scope;
   String get _cid => release['cid'] as String;
@@ -259,12 +267,12 @@ class _Worker {
   Json get _manifest => object(release['value']);
   Json get _worker => object(_manifest['worker']);
   Json get _operations => object(_worker['operations']);
-  bool get _pinned => call.pinned?.toDart == true;
+  bool get _pinned => call.pinned;
   String get _configScope =>
       body['production'] == true ? call.productionScope ?? _scope : _scope;
   late final _cookies = _SessionCookies(
     _env.text('WORKER_SESSION_KEY')!,
-    '${Uri.parse(_request.url).origin}/$_scope/$_cid',
+    '${_request.url.origin}/$_scope/$_cid',
   );
   late final _session = _route == 'deliver'
       ? null
@@ -275,21 +283,26 @@ class _Worker {
   bool get _owner => !_guest && _did == _publisher;
   bool get _rules => hasRules(_worker);
 
-  Future<String> _module([String? path]) async => base64Encode(
-    (await hostResult(call.wasm(path ?? _worker['module'] as String))
-            as JSUint8Array)
-        .toDart,
-  );
+  Future<String> _module([String? path]) async =>
+      base64Encode(await call.wasm(path ?? _worker['module'] as String));
 
-  Future<web.Response> _dispatch(String path, Json payload) async {
-    final result = await _executor(_env, path, payload, timeout: 25000);
+  Future<HostResponse> _dispatch(String path, Json payload) async {
+    final result = await _executor(_env, path, payload, timeoutMs: 25000);
     return _reply(await _body(result, 96000), result.status);
   }
 
-  web.Response _signed(String did, bool guest, [int ttl = 1800]) => _reply(
+  HostResponse _signed(
+    String did,
+    bool guest, [
+    int ttl = 1800,
+    List<String> extraCookies = const [],
+  ]) => _reply(
     {'did': did},
     200,
-    _cookies.issue(_cookies.session, {'did': did, 'guest': guest}, ttl),
+    [
+      _cookies.issue(_cookies.session, {'did': did, 'guest': guest}, ttl),
+      ...extraCookies,
+    ],
   );
 
   bool _listed(
@@ -302,7 +315,7 @@ class _Worker {
       callers.contains(guest ? 'guest' : 'player') ||
       allowPublisher && did == _publisher && callers.contains('publisher');
 
-  Future<web.Response> run() async {
+  Future<HostResponse> run() async {
     switch (_route) {
       case 'room-join':
         return _join();
@@ -312,7 +325,7 @@ class _Worker {
         return _reply(
           {'ok': true},
           200,
-          _cookies.issue(_cookies.session, null, 0),
+          [_cookies.issue(_cookies.session, null, 0)],
         );
       case 'login':
       case 'poll':
@@ -329,16 +342,9 @@ class _Worker {
             call.productionScope == null && !_scope.startsWith('g/')) {
           return _fail('Publisher approval required.', 403);
         }
-        final url =
-            await hostResult(
-                  retain.callAsFunction(
-                    null,
-                    (call.productionScope ?? _scope).toJS,
-                  ),
-                )
-                as JSString;
+        final url = await retain(call.productionScope ?? _scope);
         return _reply({
-          'result': {'url': url.toDart},
+          'result': {'url': url},
         });
       case 'authority':
         final collections = releaseCollections(_worker);
@@ -363,8 +369,9 @@ class _Worker {
       case 'resume':
         final id = body['jobId'];
         if (_did == null) return _fail('Sign in to manage jobs.', 401);
-        if (id is! String || !_id.hasMatch(id))
+        if (id is! String || !_id.hasMatch(id)) {
           return _fail('Invalid job ID.', 400);
+        }
         return _dispatch('/$_route', {
           'scope': _scope,
           'actor': _did,
@@ -379,20 +386,23 @@ class _Worker {
     }
   }
 
-  Future<web.Response> _join() async {
+  Future<HostResponse> _join() async {
     final room = objectOrNull(_worker['room']);
-    if (room == null || !roomWorkerEnabled(_env))
+    if (room == null || !roomWorkerEnabled(_env)) {
       return _fail('Room workers are unavailable.', 503);
+    }
     final owner = _did;
-    if (owner == null)
+    if (owner == null) {
       return _fail('Sign in from Player account to join.', 401);
+    }
     final callers = _callers(room);
     if (!_listed(callers, owner, _guest, allowPublisher: !_guest)) {
       return _fail('This account cannot join this room.', 403);
     }
     final id = body['room'];
-    if (id is! String || !_id.hasMatch(id))
+    if (id is! String || !_id.hasMatch(id)) {
       return _fail('Invalid room invitation.', 400);
+    }
     final module = await _module();
     final now = DateTime.now().millisecondsSinceEpoch;
     final ttl = min(1800, (_session!.$2 * 1000 - now) ~/ 1000);
@@ -412,7 +422,7 @@ class _Worker {
         'module': module,
       },
       room: true,
-      timeout: 10000,
+      timeoutMs: 10000,
     );
     final payload = await _body(result, 8192);
     return _reply(result.ok ? {'result': payload} : payload, result.status);
@@ -421,13 +431,14 @@ class _Worker {
   Uri _identity(String path) =>
       Uri.parse(_env.text('WORKER_IDENTITY_ORIGIN')!).resolve(path);
 
-  Future<web.Response> _login() async {
+  Future<HostResponse> _login() async {
     final start = _route == 'login';
     final String name, value;
     if (start) {
       final handle = body['handle'];
-      if (handle is! String || handle.isEmpty || handle.length > 253)
+      if (handle is! String || handle.isEmpty || handle.length > 253) {
         return _fail('Enter your AT Protocol handle.', 400);
+      }
       name = 'handle';
       value = handle;
     } else {
@@ -437,10 +448,11 @@ class _Worker {
       value = flow;
     }
     final reply = await _fetch(
+      _env,
       _identity(
         start ? '/auth/player/start' : '/auth/result',
       ).replace(queryParameters: {name: value}),
-      timeout: 12000,
+      timeoutMs: 12000,
     );
     if (!reply.ok) return _fail('Sign-in could not be completed.', 400);
     if (reply.status == 202) return _reply({'pending': true}, 202);
@@ -456,7 +468,7 @@ class _Worker {
       return _reply(
         {'authorizationUrl': authorization},
         200,
-        _cookies.issue(_cookies.flow, flow, 600),
+        [_cookies.issue(_cookies.flow, flow, 600)],
       );
     }
     final did = data['did'];
@@ -465,14 +477,18 @@ class _Worker {
         !validDid(did)) {
       return _fail('Identity was not verified.', 401);
     }
-    final signed = _signed(did as String, false);
-    signed.headers.append('Set-Cookie', _cookies.issue(_cookies.flow, null, 0));
-    return signed;
+    return _signed(
+      did as String,
+      false,
+      1800,
+      [_cookies.issue(_cookies.flow, null, 0)],
+    );
   }
 
-  Future<web.Response> _device() async {
-    if (!allowsGuest(_worker))
+  Future<HostResponse> _device() async {
+    if (!allowsGuest(_worker)) {
       return _fail('This release does not offer guest access.', 403);
+    }
     final key = objectOrNull(body['publicKey']);
     if (key?['kty'] != 'EC' ||
         key?['crv'] != 'P-256' ||
@@ -484,8 +500,9 @@ class _Worker {
       return _fail('Invalid guest key.', 400);
     }
     final result = await _fetch(
+      _env,
       _identity('/ident/device-account'),
-      timeout: 20000,
+      timeoutMs: 20000,
       data: {
         'rotationPubJwk': {
           for (final name in ['kty', 'crv', 'x', 'y']) name: key![name],
@@ -518,17 +535,19 @@ class _Worker {
     return _signed(did as String, true);
   }
 
-  Future<web.Response> _guestSession() async {
-    if (!allowsGuest(_worker))
+  Future<HostResponse> _guestSession() async {
+    if (!allowsGuest(_worker)) {
       return _fail('This release does not offer guest access.', 403);
+    }
     final token = body['session'];
     if (token is! String || !token.startsWith('gs_') || token.length > 2048) {
       return _fail('Invalid guest session.', 401);
     }
     final result = await _fetch(
+      _env,
       _identity('/auth/player/guest'),
-      headers: {'Authorization': 'Bearer $token'},
-      timeout: 6000,
+      headers: {'authorization': 'Bearer $token'},
+      timeoutMs: 6000,
     );
     if (!result.ok) return _fail('Guest session expired.', 401);
     final data = await _body(result, 2048);
@@ -550,10 +569,11 @@ class _Worker {
     return _signed(did as String, true, min(1800, (expires - now) ~/ 1000));
   }
 
-  Future<web.Response> _binding() async {
+  Future<HostResponse> _binding() async {
     if (!_owner) return _fail('Publisher sign-in required.', 403);
-    if (_pinned)
+    if (_pinned) {
       return _fail('Configure credentials on the current release.', 403);
+    }
     final bindings = {
       for (final policy in _operations.values)
         for (final cap in _caps(object(policy)).cast<String>())
@@ -588,17 +608,13 @@ class _Worker {
     });
   }
 
-  Future<web.Response> _operation() async {
+  Future<HostResponse> _operation() async {
     final ruling = ['deliver', 'create', 'transition'].contains(_route);
     Json? action;
     String? did = _did, kind;
     if (ruling) {
       if (!_rules) return _fail('No referee declared.', 404);
-      final verified = jsObject(
-        await hostResult(
-          call.actionRecord((body['action'] as Object?).jsify()),
-        ),
-      );
+      final verified = await call.actionRecord(objectOrNull(body['action']));
       if (verified == null || _route != 'deliver' && did != verified['actor']) {
         return _fail('A verified player or service action is required.', 403);
       }
@@ -641,22 +657,23 @@ class _Worker {
         callers.contains('public') ||
         did != null && _listed(callers, did, _guest);
     if (!allowed && did != null && callers.contains('participant')) {
-      final match = objectOrNull(body['input'])?['match'] as Object?;
-      final result = await hostResult(call.membership(did, match.jsify()));
-      allowed = (result as JSBoolean).toDart;
+      final match = objectOrNull(body['input'])?['match'];
+      allowed = await call.membership(did, match);
     }
-    if (!allowed)
+    if (!allowed) {
       return did == null
           ? _fail('Sign in to run this operation.', 401)
           : _fail('This account cannot run this operation.', 403);
+    }
     final request = body['requestId'];
     if (request is! String ||
         !_requestId.hasMatch(request) ||
         !body.containsKey('input')) {
       return _fail('A request ID and input are required.', 400);
     }
-    if (_route == 'jobs' && did == null)
+    if (_route == 'jobs' && did == null) {
       return _fail('Sign in to start a durable job.', 401);
+    }
     final module =
         (ruling ? _worker['rules'] as String? : null) ??
         _worker['module'] as String;
@@ -688,14 +705,14 @@ class _Worker {
     if (retained &&
         (reply.ok || [400, 403, 409, 422, 429].contains(reply.status))) {
       final record = objectOrNull(
-        (await _body(reply.clone(), 96000))['result'],
+        (jsonDecode(utf8.decode(reply.syncBytes)) as Json)['result'],
       );
       archive.settle(
         _scope,
         key,
         action!['cid'] as String,
-        (record?['value'] as Object?).jsify(),
-        record.jsify(),
+        objectOrNull(record?['value']),
+        record,
       );
     }
     return reply;
