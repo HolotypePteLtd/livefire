@@ -178,7 +178,7 @@ Runnable apps live in `apps/`. Reusable Dart libraries live in `packages/`.
 | [`apps/cli/`](apps/cli) | Dart CLI for publishing and installation diagnostics. |
 | [`apps/game_gateway/`](apps/game_gateway) | Serves published games and connects them to hosted services. |
 | [`apps/worker_runtime/`](apps/worker_runtime) | Runs uploaded Wasm workers and room simulations. |
-| [`deploy/`](deploy) | PDS, reverse proxy and Coolify configuration. |
+| [`deploy/`](deploy) | Self-hosting Docker Compose stack (`deploy/self-host/`) and example node config (`deploy/node.example.json`). |
 
 ---
 
@@ -202,7 +202,7 @@ dart run bin/node.dart --config /tmp/node.json
 DOMAIN=rooms.example.com docker compose up -d
 ```
 
-`docker-compose.yml` runs the unprivileged AOT node binary behind Caddy (automatic Let's Encrypt TLS + transparent WebSocket upgrades) and serves the static docs site from the same origin. See [`deploy/Caddyfile`](deploy/Caddyfile) and [`deploy/coolify/`](deploy/coolify) for reverse-proxy routing.
+[`deploy/self-host/compose.yaml`](deploy/self-host/compose.yaml) runs the complete Livefire stack (`site`, `gateway`, `node`, `worker`, `pds`) behind Caddy with automatic Let's Encrypt TLS. See [`deploy/self-host/README.md`](deploy/self-host/README.md) to initialize and run it.
 
 > **Running behind a reverse proxy?** Set `"trustedProxies": ["172.18.0.1"]` (or your proxy IP) in `node.json` so per-IP rate limiting uses `X-Forwarded-For` instead of the proxy's address.
 >

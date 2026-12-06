@@ -51,59 +51,11 @@ Bluesky sign-in needs one extra file mounted — see
 
 Config is fail-fast: unknown or out-of-range fields abort startup.
 
-## TLS via Caddy
+## Reverse proxy and complete installation
 
-`deploy/Caddyfile`:
+For a complete self-hosted installation with automatic HTTPS via Caddy, `site`, `game_gateway`, `livefire_node`, `pds`, and `worker_runtime`, see [`deploy/self-host/`](https://github.com/HolotypePteLtd/livefire/tree/master/deploy/self-host).
 
-```txt
-{$DOMAIN} {
-	encode zstd gzip
-	handle /v1/* {
-		reverse_proxy rooms-node:8787
-	}
-	handle /play/* {
-		reverse_proxy rooms-node:8787
-	}
-	handle {
-		root * /srv/site
-		try_files {path} {path}/
-		file_server
-	}
-}
-```
-
-- Set `DOMAIN` (and optionally `ACME_EMAIL`) in the compose environment;
-  certificates are issued and renewed automatically.
-- HTTP/3 is enabled (`443/udp` is published).
-- The server's routes are explicit; everything else is the static site, so
-  `https://your-domain/` is the docs, `https://your-domain/v1/…` the API,
-  `https://your-domain/llms.txt` the agent index.
-
-## Deployment checklist (e.g. Hetzner)
-
-1. A server with Docker and ports 80/443 (TCP + UDP 443) open.
-2. DNS A/AAAA record for your domain → server IP (must resolve before
-   Let's Encrypt will issue).
-3. `.env` with `DOMAIN` and `ACME_EMAIL`.
-4. `node.json` from `deploy/node.example.json` — new `nodeSecret`, real
-   `apiKeys`, your game origins in `allowedOrigins`, `publicBaseUrl` =
-   `https://<DOMAIN>`.
-5. `docker compose up -d --build`; check `docker compose ps` and
-   `docker compose logs caddy`.
-6. Smoke test: `curl -s https://<DOMAIN>/v1/rooms` → `401` (Caddy + server +
-   auth all working); `https://<DOMAIN>/llms.txt` → this site.
-7. Backups: the `rooms-data` volume (SQLite). Room **state** is memory-only
-   by design; rooms are lazily recreated from their pinned config on the
-   next join after a restart.
-
-## Coolify and Traefik
-
-Coolify can run the node on its own domain behind Traefik. Configure the
-domain for the node’s container port 8787 and use that HTTPS origin as
-`publicBaseUrl` in `node.json`. Keep the node config and SQLite volume on
-the host. Use the [Coolify Compose example](https://github.com/HolotypePteLtd/livefire/tree/master/deploy/coolify)
-for the node or the [complete installation](https://github.com/HolotypePteLtd/livefire/tree/master/deploy/self-host)
-for game publishing and hosting.
+If you run behind your own reverse proxy (such as Traefik or Nginx), terminate TLS at the proxy, forward `publicBaseUrl` to the node on container port `8787` (with WebSocket upgrades enabled), and keep `node.json` and the SQLite volume on persistent host storage.
 
 ## Running without Docker
 
