@@ -8,3 +8,5 @@ build/
 .dev.vars
 apps/site/wrangler.toml
 apps/game_gateway/wrangler.jsonc
+
+.DS_Store
