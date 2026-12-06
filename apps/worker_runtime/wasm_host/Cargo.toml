@@ -1,0 +1,18 @@
+[package]
+name = "livefire-wasm-host"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+base64 = "0.22"
+serde_json = { version = "1", features = ["preserve_order"] }
+wasmparser = { version = "=0.254.0", default-features = false, features = ["features", "std", "validate", "prefer-btree-collections"] }
+wasmtime = { version = "=51.0.0", default-features = false, features = ["cranelift", "runtime", "std"] }
+
+[dev-dependencies]
+wat = "1"
+
+[profile.dev]
+debug = 0
+incremental = false

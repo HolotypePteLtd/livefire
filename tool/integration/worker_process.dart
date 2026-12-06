@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../compile_js.dart';
+
 /// Starts the production Wasmtime runtime with isolated browser test inputs.
 class WorkerProcess {
   WorkerProcess._(this._process, this._files, this.environment);
@@ -13,56 +15,24 @@ class WorkerProcess {
   static Future<WorkerProcess> start(
     Directory repository, {
     required bool realtime,
+    required bool offline,
     String? wasmPath,
   }) async {
     final runtime = Directory('${repository.path}/apps/worker_runtime');
-    final python = Platform.environment['RUNTIME_PYTHON'] ?? 'python3';
+    final binary =
+        Platform.environment['WORKER_WASM_HOST'] ??
+        '${runtime.path}/wasm_host/target/debug/livefire-wasm-host';
+    if (!await File(binary).exists()) {
+      throw StateError(
+        'Build the Rust host first, or set WORKER_WASM_HOST to its executable.',
+      );
+    }
+    await dartCommand(runtime, ['pub', 'get', if (offline) '--offline']);
     final files = await Directory.systemTemp.createTemp(
       'livefire-worker-check-',
     );
     Process? process;
     try {
-      if (!realtime) {
-        process = await Process.start(
-          python,
-          ['tests/hosts.py'],
-          workingDirectory: runtime.path,
-          environment: {
-            'PYTHONPATH': runtime.path,
-            'PYTHONDONTWRITEBYTECODE': '1',
-          },
-        );
-        unawaited(stderr.addStream(process.stderr));
-        final line = await process.stdout
-            .transform(utf8.decoder)
-            .transform(const LineSplitter())
-            .first
-            .timeout(const Duration(seconds: 30));
-        final fixture = jsonDecode(line) as Map<String, dynamic>;
-        return WorkerProcess._(process, files, {
-          'LF_TEST_WORKER_PORT': '${fixture['port']}',
-          'LF_TEST_WORKER_MODULE': fixture['module'] as String,
-        });
-      }
-
-      final List<int> bytes;
-      if (wasmPath != null) {
-        bytes = await File(wasmPath).readAsBytes();
-      } else {
-        final compiled = await Process.run(
-          python,
-          [
-            '-c',
-            'from test_simulation import COUNTER; from wasmtime import wat2wasm; '
-                'import sys; sys.stdout.buffer.write(wat2wasm(COUNTER))',
-          ],
-          workingDirectory: runtime.path,
-          environment: {'PYTHONDONTWRITEBYTECODE': '1'},
-          stdoutEncoding: null,
-        );
-        if (compiled.exitCode != 0) throw StateError('${compiled.stderr}');
-        bytes = compiled.stdout as List<int>;
-      }
       final key = '${files.path}/key.pem';
       final cert = '${files.path}/cert.pem';
       final tls = await Process.run('openssl', [
@@ -79,56 +49,33 @@ class WorkerProcess {
         '1',
         '-subj',
         '/CN=localhost',
+        '-addext',
+        'subjectAltName=DNS:localhost',
       ]);
       if (tls.exitCode != 0) throw StateError('${tls.stderr}');
       process = await Process.start(
-        python,
-        [
-          '-m',
-          'gunicorn',
-          '--no-control-socket',
-          '--bind',
-          '127.0.0.1:0',
-          '--workers',
-          '1',
-          '--threads',
-          '40',
-          '--graceful-timeout',
-          '2',
-          'room_server:application',
-        ],
+        Platform.resolvedExecutable,
+        ['test/browser_host.dart', files.path],
         workingDirectory: runtime.path,
         environment: {
           'WORKER_EXECUTOR_TOKEN': 't' * 40,
-          'PYTHONDONTWRITEBYTECODE': '1',
+          'WORKER_WASM_HOST': binary,
         },
       );
-      final ready = Completer<String>();
-      final listener = RegExp(r'Listening at: http://127\.0\.0\.1:(\d+)');
-      process.stderr
+      unawaited(stderr.addStream(process.stderr));
+      final line = await process.stdout
           .transform(utf8.decoder)
           .transform(const LineSplitter())
-          .listen((line) {
-            final match = listener.firstMatch(line);
-            if (!ready.isCompleted && match != null) {
-              ready.complete(match[1]!);
-            }
-            stderr.writeln(line);
-          });
-      unawaited(process.stdout.drain<void>());
-      unawaited(
-        process.exitCode.then((code) {
-          if (!ready.isCompleted)
-            ready.completeError(
-              StateError('Worker runtime exited with status $code.'),
-            );
-        }),
-      );
-      final port = await ready.future.timeout(const Duration(seconds: 30));
-      final module = await File('${files.path}/room.wasm').writeAsBytes(bytes);
+          .first
+          .timeout(const Duration(seconds: 30));
+      final ports = jsonDecode(line) as Map<String, Object?>;
+      final module = wasmPath == null
+          ? '${runtime.path}/test/fixtures/${realtime ? 'counter' : 'host-call'}.wasm'
+          : File(wasmPath).absolute.path;
       return WorkerProcess._(process, files, {
-        'LF_TEST_WORKER_PORT': port,
-        'LF_TEST_WORKER_MODULE_FILE': module.path,
+        'LF_TEST_WORKER_PORT':
+            '${ports[realtime ? 'roomPort' : 'executorPort']}',
+        'LF_TEST_WORKER_MODULE_FILE': module,
         'LF_TEST_KEY': key,
         'LF_TEST_CERT': cert,
         if (wasmPath != null) 'LF_TEST_REAL_PHYSICS': '1',

@@ -104,12 +104,13 @@ A successful request returns HTTP `201` with a `roomId`, a WebSocket `url`, and 
 
 The SDK has a local integration fixture for the hosted path. It starts a loopback HTTPS Game Gateway, a realtime executor, and two headless Chrome sessions. The fixture supplies an in-memory published release and test identities. Both players join the same room and see matching Wasm snapshots. It uses the same gateway-to-executor calls as a deployed installation.
 
-With Chrome, Node.js, Playwright, and the runtime's pinned Python requirements available, run this from the SDK checkout.
+With Chrome, Node.js, Dart and Rust available, run these commands from the SDK checkout.
 
 ```sh
 npm ci --prefix tool/integration
+cargo build --locked --manifest-path apps/worker_runtime/wasm_host/Cargo.toml
 dart apps/game_gateway/tool/build.dart
 dart tool/integration/run.dart room-player
 ```
 
-Set `RUNTIME_PYTHON` to your virtual environment's Python if you installed the runtime requirements there. The fixture uses a small Wasm counter by default. [Fixture and ReactPhysics3D example](https://github.com/HolotypePteLtd/livefire/tree/master/apps/worker_runtime#verify-reactphysics3d-in-a-published-room)
+The fixture uses a small Wasm counter by default. [Fixture and ReactPhysics3D example](https://github.com/HolotypePteLtd/livefire/tree/master/apps/worker_runtime#verify-reactphysics3d-in-a-published-room)

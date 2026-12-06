@@ -26,12 +26,12 @@ The OAuth check can also exercise the self-hosted gateway with
 `LIVEFIRE_TEST_OPERATOR=1`. Set `LIVEFIRE_TEST_SITE_DIST` to the corresponding
 site build to exercise the self-hosted directory in the same check.
 
-To exercise the production Wasmtime worker and the realtime room transport,
-install the dependencies in `apps/worker_runtime/requirements.txt` in a Python
-environment and point `RUNTIME_PYTHON` at its executable. The room check also
-accepts the absolute path to a compiled physics room module.
+To exercise the production Wasmtime worker and the realtime room transport, build the native host. The room check also accepts the absolute path to a compiled physics room module.
 
 ```sh
+cargo build --locked --manifest-path apps/worker_runtime/wasm_host/Cargo.toml
 dart tool/integration/run.dart worker-player
 dart tool/integration/run.dart room-player
 ```
+
+Set `WORKER_WASM_HOST` to the executable if Cargo wrote it to a different target directory.

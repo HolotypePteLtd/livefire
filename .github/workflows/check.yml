@@ -67,6 +67,21 @@ jobs:
         working-directory: apps/site
       - run: dart tool/integration/run.dart server
 
+  worker-runtime:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: 3.12.1
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --locked --manifest-path apps/worker_runtime/wasm_host/Cargo.toml
+      - run: cargo build --locked --manifest-path apps/worker_runtime/wasm_host/Cargo.toml
+      - run: dart pub get && dart analyze && dart test
+        working-directory: apps/worker_runtime
+
   container:
     name: Build ${{ matrix.service }} image
     runs-on: ubuntu-latest

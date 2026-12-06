@@ -65,11 +65,9 @@ class _WorkerFixture {
     _gateway = (await node.load(
       'apps/game_gateway/worker.mjs',
     )).get('default').object;
-    final module = realtime
-        ? node.api.invoke('readBytes', [
-            node.env('LF_TEST_WORKER_MODULE_FILE')!,
-          ]).bytes
-        : base64Decode(node.env('LF_TEST_WORKER_MODULE')!);
+    final module = node.api.invoke('readBytes', [
+      node.env('LF_TEST_WORKER_MODULE_FILE')!,
+    ]).bytes;
     final html = Uint8List.fromList(
       utf8.encode(
         '<!doctype html><title>Worker fixture</title><p>Worker fixture</p>',
@@ -304,13 +302,24 @@ async () => {
   await page.reload();
   await page.frame('iframe').text('Worker fixture').wait();
   final resumed = page.innerFrame;
-  await resumed.waitFor(
-    'async (id) => (await livefire.jobStatus(id)).status === "complete"',
-    id,
-  );
-  final result = await resumed.evaluate('(id) => livefire.jobStatus(id)', id);
-  same(result.object.get('result').dartify(), {'calls': 2});
-  equal(result.object.get('confirmedEffects').integer, 1);
+  final deadline = DateTime.now().add(const Duration(seconds: 15));
+  while (true) {
+    final result = (await resumed.evaluate(
+      '(id) => livefire.jobStatus(id)',
+      id,
+    )).object;
+    final status = result.get('status').text;
+    if (status == 'complete') {
+      same(result.get('result').dartify(), {'calls': 2});
+      equal(result.get('confirmedEffects').integer, 1);
+      break;
+    }
+    if (!{'queued', 'running'}.contains(status) ||
+        DateTime.now().isAfter(deadline)) {
+      throw StateError('Durable browser job ended with status $status.');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
   same(errors, []);
   await page.capture(node.env('LIVEFIRE_WORKER_CAPTURE'));
 }

@@ -75,6 +75,7 @@ await runtime.__livefireModule({
       ? await WorkerProcess.start(
           repository,
           realtime: realtime,
+          offline: offline,
           wasmPath: arguments.skip(1).firstOrNull,
         )
       : null;

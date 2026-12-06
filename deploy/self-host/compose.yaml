@@ -83,7 +83,8 @@ services:
       - gateway-data:/data
   worker:
     build:
-      context: ../../apps/worker_runtime
+      context: ../..
+      dockerfile: apps/worker_runtime/Dockerfile
     restart: unless-stopped
     environment:
       WORKER_EXECUTOR_TOKEN: ${WORKER_EXECUTOR_TOKEN:?run the Dart installation tool}

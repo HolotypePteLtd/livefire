@@ -29,11 +29,15 @@ This complete WebAssembly text module returns the invocation envelope. Compile i
     local.get 1 i64.extend_i32_u))
 ```
 
-Run the following from the SDK's `apps/worker_runtime` directory after installing its pinned requirements. The validator and preview use the production Wasmtime profile. For a rules build, also install the bundled Rust validator on your PATH and pass `--rules`.
+Build the local Rust host with Cargo and run the validator and preview from the SDK checkout. Both use the same Wasmtime host as production. Pass `--rules` to validate a referee build against the integer profile.
 
 ```sh
-python tool.py validate /path/to/backend/worker.wasm
-python tool.py preview /path/to/backend/worker.wasm echo --input '{"number":7}'
+cargo build --locked --manifest-path apps/worker_runtime/wasm_host/Cargo.toml
+cd apps/worker_runtime
+dart pub get
+export WORKER_WASM_HOST="$PWD/wasm_host/target/debug/livefire-wasm-host"
+dart run bin/worker_tool.dart validate /path/to/backend/worker.wasm
+dart run bin/worker_tool.dart preview /path/to/backend/worker.wasm echo --input '{"number":7}'
 ```
 
 The trusted player injects `window.livefire` into your browser game. `livefire.scope` is the game and environment identifier. `livefire.release` is the repository record CID. Store the request ID before sending an operation you may need to retry.

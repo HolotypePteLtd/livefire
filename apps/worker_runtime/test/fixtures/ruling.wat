@@ -1,0 +1,5 @@
+(module (memory (export "memory") 1)
+      (data (i32.const 0) "\7b\22\73\74\61\74\65\22\3a\7b\22\74\75\72\6e\22\3a\31\7d\7d")
+      (func (export "alloc") (param i32) (result i32) i32.const 4096)
+      (func (export "invoke") (param i32 i32) (result i64)
+         i64.const 20))
