@@ -62,11 +62,13 @@ Uint8List commitFrame({
     'ops': ops,
     'seq': seq,
     'repo': repo,
+    'rev': '3kzaaaaaaaaaa',
+    'since': null,
     'time': time,
     'blobs': <String>[],
     'blocks': blockBytes.takeBytes(),
     'prev': null,
-    'commit': 'bafyreicommit',
+    'commit': {r'$link': commitCid},
   });
   final header = dagCborEncode({'t': '#commit', 'op': 1});
   return Uint8List.fromList([...header, ...message]);
@@ -98,19 +100,26 @@ Json listing(String name, {List<String> tags = const []}) => {
   'updatedAt': '2026-12-03T09:00:00.000Z',
 };
 
-class RecordingSink implements FirehoseSink {
-  final commits = <FirehoseCommit>[];
+class RecordingStore implements CursorStore {
+  final commits = <Commit>[];
   int? saved;
   @override
-  Future<void> onCommit(FirehoseCommit commit) async => commits.add(commit);
+  Future<int?> find() async => saved;
   @override
-  int? cursor() => saved;
+  Future<void> set(int seq) async => saved = seq;
   @override
-  Future<void> saveCursor(int seq) async => saved = seq;
+  Future<void> delete() async => saved = null;
 }
 
+RepoOpAction _opAction(String action) => switch (action) {
+  'create' => const RepoOpAction.knownValue(data: KnownRepoOpAction.create),
+  'update' => const RepoOpAction.knownValue(data: KnownRepoOpAction.update),
+  'delete' => const RepoOpAction.knownValue(data: KnownRepoOpAction.delete),
+  _ => RepoOpAction.unknown(data: action),
+};
+
 void main() {
-  group('FirehoseConsumer', () {
+  group('Firehose', () {
     test('delivers decoded commits and keeps the cursor', () async {
       final record = listing('Rocket League of Zombies', tags: ['action']);
       final cid = _recordCid(record);
@@ -121,20 +130,21 @@ void main() {
           {
             'action': 'create',
             'path': '$catalogCollection/3kzaaaaaaaaaa',
-            'cid': {r'$link': cid}, // the wire carries a CID as a tag-42 link
+            'cid': {r'$link': cid},
           },
-          {'action': 'delete', 'path': '$catalogCollection/3kzbbbbbbbbbb'},
-          {'action': 'create', 'path': 'app.bsky.feed.post/3kzother'},
+          {'action': 'delete', 'path': '$catalogCollection/3kzbbbbbbbbbb', 'cid': null},
+          {'action': 'create', 'path': 'app.bsky.feed.post/3kzother', 'cid': null},
         ],
         blocks: {cid: record},
       );
-      final noise = dagCborEncode({
-        't': '#identity',
-        'op': 1,
-        'did': 'did:plc:dev',
-        'seq': 6,
-        'time': '2026-12-03T10:00:00.000Z',
-      });
+      final noise = Uint8List.fromList([
+        ...dagCborEncode({'t': '#identity', 'op': 1}),
+        ...dagCborEncode({
+          'did': 'did:plc:dev',
+          'seq': 6,
+          'time': '2026-12-03T10:00:00.000Z',
+        }),
+      ]);
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() => server.close(force: true));
       final sockets = <WebSocket>[];
@@ -142,39 +152,41 @@ void main() {
         final socket = await WebSocketTransformer.upgrade(request);
         sockets.add(socket);
         expect(request.uri.queryParameters['cursor'], '3');
-        socket.add(dagCborEncode({'t': '!info', 'op': 1, 'message': 'hello'}));
         socket.add(noise);
         socket.add(frame);
       });
-      final sink = RecordingSink()..saved = 3;
-      final consumer = FirehoseConsumer(
-        endpoint: Uri.parse(
-          'http://127.0.0.1:${server.port}/xrpc/com.atproto.sync.subscribeRepos',
-        ).replace(scheme: 'ws'),
-        sink: sink,
+      final store = RecordingStore()..saved = 3;
+      final endpoint = Uri.parse(
+        'http://127.0.0.1:${server.port}/xrpc/com.atproto.sync.subscribeRepos',
+      ).replace(scheme: 'ws');
+      final firehose = Firehose(
+        connect: (cursor) => connectFirehose(endpoint, cursor: cursor),
+        cursorStore: store,
+        flushEveryEvents: 1,
       );
-      consumer.start();
+      unawaited(
+        firehose.start((message) async {
+          if (message.isCommit) store.commits.add(message.commit!);
+        }),
+      );
       final deadline = DateTime.now().add(const Duration(seconds: 10));
-      while (sink.commits.isEmpty && DateTime.now().isBefore(deadline)) {
+      while (store.commits.isEmpty && DateTime.now().isBefore(deadline)) {
         await Future<void>.delayed(const Duration(milliseconds: 50));
       }
-      await consumer.stop();
+      await firehose.stop();
       for (final socket in sockets) {
         await socket.close();
       }
-      final commit = sink.commits.single;
+      final commit = store.commits.single;
       expect(commit.seq, 7);
       expect(commit.repo, 'did:plc:dev');
       expect(commit.ops, hasLength(3), reason: 'every op with action and path');
       final create = commit.ops.first;
-      expect(create.collection, catalogCollection);
-      expect(create.rkey, '3kzaaaaaaaaaa');
-      expect(create.record?['name'], 'Rocket League of Zombies');
-      expect(commit.ops[1].action, 'delete');
-      expect(commit.ops[1].record, isNull);
-      expect(commit.ops[2].collection, 'app.bsky.feed.post');
-      expect(sink.saved, 7);
-      expect(consumer.delivered, 1);
+      expect(create.path, '$catalogCollection/3kzaaaaaaaaaa');
+      expect((commit.blocks[create.cid] as Map)['name'], 'Rocket League of Zombies');
+      expect(commit.ops[1].action.knownValue, KnownRepoOpAction.delete);
+      expect(commit.ops[2].path, 'app.bsky.feed.post/3kzother');
+      expect(store.saved, 7);
     });
   });
 
@@ -193,22 +205,33 @@ void main() {
       List<Json> ops, {
       Map<String, Json> blocks = const {},
       String repo = 'did:plc:dev',
-    }) => directory.onCommit(
-      FirehoseCommit(
-        seq: seq,
-        repo: repo,
-        time: now,
-        ops: [
-          for (final op in ops)
-            FirehoseOp(
-              action: op['action'],
-              path: op['path'],
-              cid: op['cid'],
-              record: op['record'] ?? blocks[op['cid']],
-            ),
-        ],
-      ),
-    );
+    }) {
+      final allBlocks = <String, dynamic>{...blocks};
+      for (final op in ops) {
+        if (op['record'] != null && op['cid'] != null) {
+          allBlocks[op['cid'] as String] = op['record'];
+        }
+      }
+      return directory.onCommit(
+        Commit(
+          seq: seq,
+          repo: repo,
+          commit: 'bafyreicommit',
+          rev: '3kzaaaaaaaaaa',
+          since: null,
+          blocks: allBlocks,
+          time: now,
+          ops: [
+            for (final op in ops)
+              RepoOp(
+                action: _opAction(op['action'] as String),
+                path: op['path'] as String,
+                cid: op['cid'] as String?,
+              ),
+          ],
+        ),
+      );
+    }
 
     test(
       'catalog records are mirrored, tagged, updated in place and tombstoned',
@@ -383,7 +406,7 @@ void main() {
 
     test('the cursor is kept per source', () async {
       expect(directory.cursor(), isNull);
-      await directory.saveCursor(42);
+      await directory.set(42);
       expect(directory.cursor(), 42);
       expect(GameDirectory(db, source: 'http://other.test').cursor(), isNull);
     });
@@ -421,16 +444,19 @@ void main() {
     Future<void> publish() async {
       final cid = _recordCid(record);
       await directory.onCommit(
-        FirehoseCommit(
+        Commit(
           seq: 1,
           repo: 'did:plc:dev',
+          commit: 'bafyreicommit',
+          rev: '3kzaaaaaaaaaa',
+          since: null,
+          blocks: {cid: record},
           time: DateTime.utc(2026, 12, 3),
           ops: [
-            FirehoseOp(
-              action: 'create',
+            RepoOp(
+              action: _opAction('create'),
               path: '$catalogCollection/3kzaaaaaaaaaa',
               cid: cid,
-              record: record,
             ),
           ],
         ),
@@ -485,16 +511,19 @@ void main() {
       );
       expect(status, 404);
       await directory.onCommit(
-        FirehoseCommit(
+        Commit(
           seq: 2,
           repo: 'did:plc:dev',
+          commit: 'bafyreicommit2',
+          rev: '3kzaaaaaaaaab',
+          since: null,
+          blocks: const {},
           time: DateTime.utc(2026, 12, 3),
           ops: [
-            const FirehoseOp(
-              action: 'delete',
+            RepoOp(
+              action: _opAction('delete'),
               path: '$catalogCollection/3kzaaaaaaaaaa',
               cid: null,
-              record: null,
             ),
           ],
         ),

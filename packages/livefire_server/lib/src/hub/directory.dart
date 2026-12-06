@@ -11,13 +11,11 @@ library;
 
 import 'dart:convert';
 
+import 'package:atproto/firehose.dart';
 import 'package:livefire_publishing/livefire_publishing.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import '../room_supervisor.dart';
-import 'firehose.dart';
-
-export 'firehose.dart' show FirehoseCommit, FirehoseSink;
 
 /// `at://<did>/dev.livefire.game.catalog/<tid>`.
 final catalogUriPattern = RegExp(
@@ -70,7 +68,7 @@ final class DirectoryGame {
       : '$source/xrpc/com.atproto.sync.getBlob?did=${Uri.encodeComponent(did)}&cid=$cid';
 }
 
-final class GameDirectory implements FirehoseSink {
+final class GameDirectory implements CursorStore {
   GameDirectory(this.db, {this.source = '', DateTime Function()? now})
     : _now = now ?? DateTime.now {
     db.execute('''
@@ -125,9 +123,11 @@ final class GameDirectory implements FirehoseSink {
   /// firehose cursor is kept under.
   final String source;
 
-  // ---- FirehoseSink -------------------------------------------------------
+  // ---- CursorStore --------------------------------------------------------
 
   @override
+  Future<int?> find() async => cursor();
+
   int? cursor() {
     final rows = db.select('SELECT cursor FROM hub_firehose WHERE source=?', [
       source,
@@ -136,7 +136,7 @@ final class GameDirectory implements FirehoseSink {
   }
 
   @override
-  Future<void> saveCursor(int seq) async {
+  Future<void> set(int seq) async {
     db.execute(
       'INSERT INTO hub_firehose (source, cursor, updated_at) VALUES (?, ?, ?) '
       'ON CONFLICT(source) DO UPDATE SET cursor=excluded.cursor, updated_at=excluded.updated_at',
@@ -144,21 +144,38 @@ final class GameDirectory implements FirehoseSink {
     );
   }
 
+  @override
+  Future<void> delete() async {
+    db.execute('DELETE FROM hub_firehose WHERE source=?', [source]);
+  }
+
   /// Indexes one commit: catalog records (create/update → mirror,
   /// delete → tombstone), activity envelopes.
   /// Everything else is ignored — the feed is the network's; the hub reads
   /// what concerns it.
-  @override
-  Future<void> onCommit(FirehoseCommit commit) async {
+  Future<void> onCommit(Commit commit) async {
     for (final op in commit.ops) {
-      if (op.collection == catalogCollection && isTid(op.rkey)) {
-        _catalog(commit, op);
-      } else if (op.action == 'create' &&
-          _isKey(op.rkey) &&
-          op.collection == activityCollection) {
-        _activity(commit, op);
+      final slash = op.path.indexOf('/');
+      if (slash <= 0) continue;
+      final collection = op.path.substring(0, slash);
+      final rkey = op.path.substring(slash + 1);
+      final record = _recordOf(commit, op);
+      if (collection == catalogCollection && isTid(rkey)) {
+        _catalog(commit, op, rkey, record);
+      } else if (op.action.knownValue == KnownRepoOpAction.create &&
+          _isKey(rkey) &&
+          collection == activityCollection) {
+        _activity(commit, collection, rkey, record);
       }
     }
+  }
+
+  static Map<String, dynamic>? _recordOf(Commit commit, RepoOp op) {
+    if (op.action.knownValue == KnownRepoOpAction.delete) return null;
+    final cid = op.cid;
+    if (cid == null) return null;
+    final raw = commit.blocks[cid];
+    return raw is Map ? Map<String, dynamic>.from(raw) : null;
   }
 
   /// A record key the index will name: short, URL- and SQL-safe.
@@ -167,8 +184,13 @@ final class GameDirectory implements FirehoseSink {
       key != '.' &&
       key != '..';
 
-  void _catalog(FirehoseCommit commit, FirehoseOp op) {
-    final uri = 'at://${commit.repo}/$catalogCollection/${op.rkey}';
+  void _catalog(
+    Commit commit,
+    RepoOp op,
+    String rkey,
+    Map<String, dynamic>? record,
+  ) {
+    final uri = 'at://${commit.repo}/$catalogCollection/$rkey';
     final now = _now().toUtc().toIso8601String();
     final before = db.select('SELECT record, gone FROM hub_games WHERE uri=?', [
       uri,
@@ -183,7 +205,7 @@ final class GameDirectory implements FirehoseSink {
         /* an unreadable mirror row is as good as none */
       }
     }
-    if (op.action == 'delete') {
+    if (op.action.knownValue == KnownRepoOpAction.delete) {
       if (known == null || known['gone'] == 1) {
         return; // nothing listed to remove
       }
@@ -193,7 +215,7 @@ final class GameDirectory implements FirehoseSink {
       );
       db.execute('DELETE FROM hub_game_tags WHERE did=? AND rkey=?', [
         commit.repo,
-        op.rkey,
+        rkey,
       ]);
       _insertActivity(
         at: commit.time,
@@ -205,7 +227,6 @@ final class GameDirectory implements FirehoseSink {
       );
       return;
     }
-    final record = op.record;
     if (record == null || op.cid == null) return; // nothing to mirror
     final parsed = _parse(record);
     if (parsed == null) return; // not a valid listing: never indexed
@@ -220,7 +241,7 @@ final class GameDirectory implements FirehoseSink {
     ''',
       [
         commit.repo,
-        op.rkey,
+        rkey,
         uri,
         op.cid,
         jsonEncode(record),
@@ -233,12 +254,12 @@ final class GameDirectory implements FirehoseSink {
     );
     db.execute('DELETE FROM hub_game_tags WHERE did=? AND rkey=?', [
       commit.repo,
-      op.rkey,
+      rkey,
     ]);
     for (final tag in parsed.tags) {
       db.execute(
         'INSERT OR IGNORE INTO hub_game_tags (did, rkey, tag) VALUES (?, ?, ?)',
-        [commit.repo, op.rkey, tag],
+        [commit.repo, rkey, tag],
       );
     }
     // First listing, or a revival after an unpublish: a publish. A change
@@ -266,10 +287,14 @@ final class GameDirectory implements FirehoseSink {
     }
   }
 
-  void _activity(FirehoseCommit commit, FirehoseOp op) {
-    final record = op.record;
+  void _activity(
+    Commit commit,
+    String collection,
+    String rkey,
+    Map<String, dynamic>? record,
+  ) {
     if (record == null) return;
-    final uri = 'at://${commit.repo}/${op.collection}/${op.rkey}';
+    final uri = 'at://${commit.repo}/$collection/$rkey';
     final game = record['game'], title = record['title'];
     if (game is! Map || title is! String) return;
     final gameUri = game['uri'];

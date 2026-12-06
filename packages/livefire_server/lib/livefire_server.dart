@@ -29,7 +29,7 @@ export 'src/ident/credential_rotation.dart';
 export 'src/ident/guest_identity.dart';
 export 'src/ident/guest_repo.dart';
 export 'src/ident/guest_tokens.dart';
-export 'src/hub/firehose.dart';
+export 'package:atproto/firehose.dart';
 export 'src/hub/hub_api.dart';
 export 'src/join_tokens.dart';
 export 'src/listener_gates.dart';

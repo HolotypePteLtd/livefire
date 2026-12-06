@@ -5,16 +5,40 @@
 /// sees on the firehose.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
+import 'package:atproto/firehose.dart';
 
 import '../node_store.dart';
 import '../room_supervisor.dart';
 import 'directory.dart';
-import 'firehose.dart';
 import 'hub_assets.dart';
 
 export 'directory.dart';
+
+/// Connects to an AT Protocol `com.atproto.sync.subscribeRepos` WebSocket
+/// endpoint and decodes frames via `package:atproto`'s [SyncSubscribeReposAdaptor].
+Future<FirehoseConnection> connectFirehose(
+  Uri endpoint, {
+  int? cursor,
+}) async {
+  final uri = endpoint.replace(
+    queryParameters: {if (cursor != null) 'cursor': '$cursor'},
+  );
+  final url = cursor == null
+      ? uri.toString().replaceFirst(RegExp(r'\?$'), '')
+      : uri.toString();
+  final socket = await WebSocket.connect(
+    url,
+    headers: {'User-Agent': 'livefire-hub/0.1'},
+  ).timeout(const Duration(seconds: 20));
+  final stream = socket
+      .where((event) => event is List<int>)
+      .map((event) => const SyncSubscribeReposAdaptor().execute(event));
+  return FirehoseConnection(stream, close: socket.close);
+}
 
 /// The games hub, wired: the directory (its tables in the node's store), the
 /// firehose consumer filling it, and the HTTP surface. [source] is the PDS
@@ -23,7 +47,7 @@ final class GamesHub {
   GamesHub._(this.directory, this.firehose, this.api);
 
   final GameDirectory directory;
-  final FirehoseConsumer firehose;
+  final Firehose firehose;
   final HubApi api;
 
   /// [firehoseUrl] is the WebSocket XRPC endpoint to consume
@@ -38,11 +62,17 @@ final class GamesHub {
     void Function(String message)? log,
   }) {
     final directory = GameDirectory(store.db, source: source.toString());
-    final firehose = FirehoseConsumer(
-      endpoint: firehoseUrl,
-      sink: directory,
-      log: log,
-    )..start();
+    final firehose = Firehose(
+      connect: (cursor) => connectFirehose(firehoseUrl, cursor: cursor),
+      cursorStore: directory,
+      flushEveryEvents: 1,
+      onError: (error, _) => log?.call('firehose: $error'),
+    );
+    unawaited(
+      firehose.start((message) async {
+        if (message.isCommit) await directory.onCommit(message.commit!);
+      }),
+    );
     return GamesHub._(
       directory,
       firehose,
