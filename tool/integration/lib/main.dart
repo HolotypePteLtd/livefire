@@ -1,11 +1,8 @@
 import 'dart:js_interop';
 
-import 'asset_checks.dart';
-import 'gateway_checks.dart';
 import 'harness.dart';
 import 'publisher_atproto.dart';
 import 'publisher_ui.dart';
-import 'site_checks.dart';
 import 'worker_browser.dart';
 
 @JS('__livefireModule')
@@ -20,11 +17,6 @@ void main() {
 
 Future<JSAny?> _checks(List<String> arguments) async {
   switch (arguments) {
-    case []:
-    case ['server']:
-      await siteChecks();
-      await gatewayChecks();
-      await assetChecks();
     case ['publisher-ui', ...final urls] when urls.length <= 1:
       publisherUi(urls.firstOrNull);
     case ['publisher-oauth', ...final urls] when urls.length <= 1:
@@ -35,7 +27,7 @@ Future<JSAny?> _checks(List<String> arguments) async {
       workerBrowser(realtime: true);
     default:
       throw ArgumentError(
-        'Use server, publisher-ui [URL], or publisher-oauth [URL], worker-player, or room-player [Wasm file].',
+        'Use publisher-ui [URL], publisher-oauth [URL], worker-player, or room-player [Wasm file].',
       );
   }
   return null;
