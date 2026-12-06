@@ -10,7 +10,7 @@ Compose and Dart 3.12 or later.
 For `example.org`, point these DNS names at your host’s public IPv4 address:
 
 - `publish.example.org` for the game directory and publishing page
-- `games.example.org` for game play links
+- `games.example.org` (or ideally a **separate root domain** such as `example-games.net`, passed via `--game-host`) for game play links so untrusted uploaded games are isolated from your primary domain's cookies
 - `node.example.org` for player sign-in, identity, and the Room API
 - `pds.example.org` and `*.pds.example.org` for the PDS and its account handles
 - `executor.example.org` and `rooms-runtime.example.org` for calls from the game gateway to the worker runtime
@@ -26,11 +26,11 @@ From the repository root:
 ```sh
 (cd apps/site && dart pub get)
 cd deploy/self-host
-dart ../../apps/site/tool/install.dart init example.org admin@example.org
+dart ../../apps/site/tool/install.dart init example.org admin@example.org --game-host example-games.net
 docker compose --env-file .local/installation.env up -d pds node caddy
 ```
 
-Add your AT Protocol DID as a fourth argument to `init` if you want the node’s
+Omit `--game-host` to default the gateway to `games.<domain>`. Add your AT Protocol DID as a fourth positional argument to `init` if you want the node’s
 Developer Panel. The script stores the generated keys and node configuration
 in the private `.local/` directory. Keep that directory and the persistent
 volumes in your backup plan.

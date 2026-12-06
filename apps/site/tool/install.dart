@@ -34,21 +34,36 @@ String _plcKey() {
 Future<void> main(List<String> args) async {
   final repository = File.fromUri(Platform.script).parent.parent.parent.parent;
   final local = Directory('${repository.path}/deploy/self-host/.local');
-  switch (args) {
+  String? gameHost;
+  final positional = <String>[];
+  for (var i = 0; i < args.length; i++) {
+    if (args[i] == '--game-host') {
+      if (i + 1 >= args.length) {
+        throw ArgumentError('Specify a hostname after --game-host.');
+      }
+      gameHost = args[++i];
+    } else if (args[i].startsWith('--game-host=')) {
+      gameHost = args[i].substring('--game-host='.length);
+    } else {
+      positional.add(args[i]);
+    }
+  }
+  switch (positional) {
     case ['init', final String domain, final String email, ...final did]:
       if (!_domain.hasMatch(domain) ||
           !_email.hasMatch(email) ||
+          (gameHost != null && !_domain.hasMatch(gameHost)) ||
           (did.isNotEmpty && (did.length != 1 || !_did.hasMatch(did.single)))) {
         throw ArgumentError(
-          'Specify a hostname, contact email and optional admin DID.',
+          'Specify a hostname, contact email, optional --game-host, and optional admin DID.',
         );
       }
-      await _init(local, domain, email, did);
+      await _init(local, domain, email, did, gameHost: gameHost);
     case ['assets']:
       await _assets(local);
     default:
       stderr.writeln(
-        'Usage: dart tool/install.dart init domain email [admin-did] | assets',
+        'Usage: dart tool/install.dart init domain email [admin-did] [--game-host host] | assets',
       );
       exitCode = 64;
   }
@@ -58,8 +73,9 @@ Future<void> _init(
   Directory local,
   String domain,
   String email,
-  List<String> admins,
-) async {
+  List<String> admins, {
+  String? gameHost,
+}) async {
   if (Platform.isWindows) {
     if (await local.exists())
       throw StateError('Installation directory already exists.');
@@ -74,7 +90,7 @@ Future<void> _init(
   }
   try {
     final site = 'publish.$domain';
-    final game = 'games.$domain';
+    final game = gameHost ?? 'games.$domain';
     final node = 'node.$domain';
     final pds = 'pds.$domain';
     final password = _hex();
