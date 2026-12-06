@@ -35,12 +35,12 @@ Bluesky sign-in needs one extra file mounted — see
 | --- | --- | --- | --- |
 | `publicBaseUrl` | string | — | Origin used to build room URLs (`wss://…/play/<key>`); must match the public domain behind Caddy |
 | `nodeSecret` | string | 16+ chars | HMAC key for join/creator tokens; generate 32+ random characters |
-| `apiKeys` | object | — | Service keys (name → secret) — **bootstrap ADMIN keys** (`Authorization: Bearer <key>`), hashed at boot; in Postgres mode they never become database rows |
+| `apiKeys` | object | — | Service keys (name → secret) — **bootstrap ADMIN keys** (`Authorization: Bearer <key>`), hashed at boot |
 | `dataDir` | string | `/var/lib/rooms` | SQLite directory (persist it — join-token consumption and room pins survive restarts) |
 | `listen.port` | int | 8787, 1024–65535 | Server listen port (plain HTTP; TLS is the proxy's job) |
 | `listen.address` | string | `0.0.0.0` | Bind address |
 | `allowedOrigins` | string[] | — | Origin allowlist enforced before the WebSocket upgrade |
-| `adminDids` | string[] | `[]` | DIDs allowed into the [developer panel](/docs/panel/) at `/panel` (sign in with Bluesky). Empty disables the panel; config `apiKeys` are bootstrap ADMIN keys, read-only there. In Postgres mode this list only **seeds** the admin table once — afterwards admins are managed in the panel |
+| `adminDids` | string[] | `[]` | DIDs allowed into the [developer panel](/docs/panel/) at `/panel` (sign in with Bluesky). Empty disables the panel; config `apiKeys` are bootstrap ADMIN keys, read-only there |
 | `limits.maxRooms` | int | 256 | Concurrent rooms; beyond → `quota_exceeded` |
 | `limits.maxReservedCapacity` | int | 4096 | Sum of room capacities; beyond → `quota_exceeded` |
 | `limits.idleTtlSeconds` | int | 300 | Idle rooms stop ticking but keep room + state in memory |
@@ -104,38 +104,6 @@ domain for the node’s container port 8787 and use that HTTPS origin as
 the host. Use the [Coolify Compose example](https://github.com/HolotypePteLtd/livefire/tree/master/deploy/coolify)
 for the node or the [complete installation](https://github.com/HolotypePteLtd/livefire/tree/master/deploy/self-host)
 for game publishing and hosting.
-
-## Platform data in Supabase
-
-The node has two persistence modes, chosen automatically from its
-environment:
-
-- **SQLite (default).** Everything the panel needs — admins, API keys,
-  counters — lives in the node's own SQLite file. Zero setup; this is
-  the self-hoster path and the behavior never changed.
-- **Supabase Postgres.** Set both environment variables on the node
-  service:
-
-  ```
-  SUPABASE_URL=https://<kong-domain-of-your-supabase-stack>
-  SUPABASE_SECRET_KEY=<service-key>
-  ```
-
-  and the platform half moves to Postgres (reached through Kong with
-  the stack's service key — the same pattern as other apps sharing the
-  stack). This unlocks the panel's admin management, scoped API keys
-  (`maxRooms`, `templates`) and the audit log; `adminDids` seeds the
-  admin table on first boot, then the database is the source of truth.
-  The room **runtime** — rooms, peers, join tokens — stays in SQLite
-  either way: the data plane never waits on Postgres.
-
-Requirements for the Postgres mode (see `supabase/README.md` in the
-repository for the migration and exact steps): a self-hosted Supabase
-stack, its service key, and the panel tables applied once with
-`supabase/scripts/apply-migrations.sh`. Bearer-key verification stays
-in-memory (a 30 s cache refreshed on every panel write), so API
-latency does not depend on Postgres. Unset the two variables and
-restart to roll back to SQLite mode.
 
 ## Running without Docker
 

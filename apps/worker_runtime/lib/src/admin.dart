@@ -17,8 +17,9 @@ Future<void> backup(File source, File destination) async {
       if (permissions.exitCode != 0)
         throw FileSystemException('Could not protect backup', destination.path);
     }
-    final input = sqlite3.open(source.path, mode: OpenMode.readOnly);
+    final input = sqlite3.open(source.path);
     try {
+      input.execute('PRAGMA busy_timeout=5000; PRAGMA query_only=ON');
       final output = sqlite3.open(destination.path);
       try {
         await input.backup(output, nPage: 128).drain<void>();

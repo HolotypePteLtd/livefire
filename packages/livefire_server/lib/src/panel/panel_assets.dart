@@ -184,8 +184,7 @@ const String panelAppJs = r'''
 // call; sign-in runs the node's atproto OAuth flow in a popup while this
 // page polls its result.
 //
-// The session response carries the persistence mode: in 'postgres' mode
-// (SUPABASE_URL + SUPABASE_SECRET_KEY set) the admin list is managed
+// The session response carries the persistence mode ('sqlite').
 // here, keys take scopes and the audit log is shown; in 'sqlite' mode
 // those sections stay hidden and admins live in node.json.
 'use strict';

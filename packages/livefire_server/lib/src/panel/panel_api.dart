@@ -16,10 +16,8 @@ import 'panel_assets.dart';
 /// **Authorization model (v0.1):** sign in with Bluesky through the same
 /// atproto OAuth client the rooms use (`docs/identity.md`); a completed
 /// panel sign-in mints a `ps_` session token (12 h, bearer) for the
-/// verified DID. Admins are tracked by the node's [PlatformStore]:
-/// in SQLite mode the `adminDids` config list (read-only); in Postgres
-/// mode the `panel_admins` table — seeded once from the config, then
-/// managed here (promote/revoke with last-admin and self guards). Every
+/// verified DID. Admins come from the node's [PlatformStore] (`adminDids`
+/// in `node.json`). Every
 /// other DID (and every guest) is refused. API keys are **never**
 /// accepted here — the panel is a human surface, not a machine one.
 ///
@@ -29,12 +27,7 @@ import 'panel_assets.dart';
 ///
 /// Bootstrap keys (config `apiKeys`) are listed read-only with a
 /// `bootstrap` badge: they cannot be revoked from the panel — removing
-/// one is a config change and a restart, by design. In Postgres mode
-/// they are not database rows at all.
-///
-/// Every mutating panel action writes an audit row (`panel_audit_log`
-/// in Postgres mode; SQLite mode has no audit log, so the write is a
-/// no-op there).
+/// one is a config change and a restart, by design.
 class PanelApi {
   PanelApi({
     required this.store,
@@ -48,7 +41,7 @@ class PanelApi {
 
   final NodeStore store;
 
-  /// Platform data: keys (scoped in Postgres mode), admins, audit.
+  /// Platform data: keys, admins, audit.
   final PlatformStore platform;
   final RoomSupervisor supervisor;
   final JoinTokens tokens;
@@ -322,7 +315,7 @@ class PanelApi {
       );
     } on UnsupportedError {
       await _error(request, 400, 'invalid_request',
-          'scoped keys require the Postgres persistence mode');
+          'scoped API keys are not supported in SQLite mode');
       return;
     }
     await _audit(did, 'key.create', 'api_key', created.record.id, {
@@ -375,13 +368,12 @@ class PanelApi {
         'tokensMinted': key.tokensMinted,
       };
 
-  // ---- Admins (Postgres persistence mode) ---------------------------------
+  // ---- Admins -------------------------------------------------------------
 
   Future<void> _promoteAdmin(HttpRequest request, String actorDid) async {
     if (!platform.canManageAdmins) {
       await _error(request, 403, 'forbidden',
-          'admins are read-only in SQLite mode — edit adminDids in node.json '
-          '(or set SUPABASE_URL + SUPABASE_SECRET_KEY for the Postgres mode)');
+          'admins are read-only — edit adminDids in node.json');
       return;
     }
     final provider = atproto;
@@ -435,8 +427,7 @@ class PanelApi {
       HttpRequest request, String did, String actorDid) async {
     if (!platform.canManageAdmins) {
       await _error(request, 403, 'forbidden',
-          'admins are read-only in SQLite mode — edit adminDids in node.json '
-          '(or set SUPABASE_URL + SUPABASE_SECRET_KEY for the Postgres mode)');
+          'admins are read-only — edit adminDids in node.json');
       return;
     }
     final result = await platform.revokeAdmin(did: did, actorDid: actorDid);

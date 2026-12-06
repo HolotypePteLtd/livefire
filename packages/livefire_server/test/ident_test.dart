@@ -7,8 +7,6 @@ import 'package:http/http.dart' as http;
 import 'package:livefire_server/livefire_server.dart';
 import 'package:test/test.dart';
 
-import 'supabase_stub.dart';
-
 /// One fixed test operator key for the whole file (custody tests
 /// construct their own ciphers when they need different keys).
 final cipher = CredentialCipher.testKey();
@@ -402,29 +400,15 @@ class IdentNode {
 
   static Future<IdentNode> start(
     FakePds pds, {
-    required bool postgres,
     Duration? nonceTtl,
     DateTime Function()? clock,
     IpThrottle? throttle,
     bool withTokens = false,
   }) async {
     final store = NodeStore.open(':memory:');
-    final PlatformStore platform;
-    if (postgres) {
-      final supabase = FakeSupabase('svc-key-1');
-      await supabase.start();
-      platform = await SupabasePlatformStore.connect(
-        supabase.origin,
-        'svc-key-1',
-        bootstrapKeys: const {},
-        seedAdminDids: const ['did:plc:admin'],
-      );
-      addTearDown(supabase.stop);
-    } else {
-      platform = SqlitePlatformStore(store, adminDids: const [
-        'did:plc:admin'
-      ]);
-    }
+    final PlatformStore platform = SqlitePlatformStore(store, adminDids: const [
+      'did:plc:admin'
+    ]);
     final tokens = JoinTokens('ident-test-secret!!'.codeUnits);
     final supervisor = RoomSupervisor(factories: const [])
       ..startTicker(hz: 10);
@@ -559,7 +543,7 @@ Future<void> main() async {
     };
   }
 
-  for (final mode in ['sqlite', 'postgres']) {
+  for (final mode in ['sqlite']) {
     group('guest identity ladder ($mode mode)', () {
       test('guest PDS access: creation tokens, recovery before mint, ladder',
           () async {
@@ -567,7 +551,7 @@ Future<void> main() async {
         await pds.start();
         addTearDown(pds.stop);
         final node = await IdentNode.start(pds,
-            postgres: mode == 'postgres', withTokens: true);
+            withTokens: true);
         addTearDown(node.stop);
         final (keys, pubJwk) = await freshKey();
 
@@ -701,7 +685,7 @@ Future<void> main() async {
         final pds = FakePds();
         await pds.start();
         addTearDown(pds.stop);
-        final node = await IdentNode.start(pds, postgres: mode == 'postgres');
+        final node = await IdentNode.start(pds);
         addTearDown(node.stop);
         final roomKey = seedRoom(node);
 
@@ -821,7 +805,7 @@ Future<void> main() async {
         final pds = FakePds();
         await pds.start();
         addTearDown(pds.stop);
-        final node = await IdentNode.start(pds, postgres: mode == 'postgres');
+        final node = await IdentNode.start(pds);
         addTearDown(node.stop);
 
         // CORS preflight (browser games POST JSON cross-origin).
@@ -891,7 +875,6 @@ Future<void> main() async {
         addTearDown(pds.stop);
         final node = await IdentNode.start(
           pds,
-          postgres: mode == 'postgres',
           nonceTtl: const Duration(minutes: 5),
           clock: () => now,
           throttle: IpThrottle(maxPerWindow: 5),
@@ -943,10 +926,7 @@ Future<void> main() async {
         final pds = FakePds(adminPassword: 's3cret-admin-pw');
         await pds.start();
         addTearDown(pds.stop);
-        final node = await IdentNode.start(
-          pds,
-          postgres: mode == 'postgres',
-        );
+        final node = await IdentNode.start(pds);
         addTearDown(node.stop);
 
         // ---- the flow completes against the stock-PDS contract --------

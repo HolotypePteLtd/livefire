@@ -79,7 +79,7 @@ Future<void> gatewayChecks() async {
     },
   );
 
-  for (final did in ['did:plc:flkx43fjxk4f7ikkijx4uie6', _publisher]) {
+  for (final did in ['did:plc:fixturepublisher22222222', _publisher]) {
     check('preview, release integrity and withdrawal for $did', () async {
       await _releaseCheck(worker.get('default').object, rules, did);
     });

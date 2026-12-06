@@ -15,7 +15,7 @@ Authorization: Bearer <api-key>
 | Key source | Capabilities | Management |
 | :--- | :--- | :--- |
 | **Bootstrap keys** (`node.json` → `apiKeys`) | Room API access to all rooms on the node | Read-only in `/panel`; edit `node.json` and restart |
-| **Panel-issued keys** (`POST /panel/api/keys`) | Scoped to **rooms created by that key**; optional `maxRooms` and `templates` limits (Postgres mode) | Created once (hash-only storage) and revocable in `/panel` |
+| **Panel-issued keys** (`POST /panel/api/keys`) | Scoped to **rooms created by that key** | Created once (hash-only storage) and revocable in `/panel` |
 
 - Missing or revoked key → `401 unauthorized`.
 - Request bodies on `/v1/*` are capped at **4 MiB** (oversized bodies → `413 payload_too_large`).

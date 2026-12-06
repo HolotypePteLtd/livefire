@@ -14,16 +14,15 @@ You can also run `dart run bin/livefire.dart` from `apps/cli` during development
 
 ## Developer workflow
 
-Use `--context livefire` for the official service. For your own installation, configure a context with its publisher, gateway, and asset DID. Set `defaultContext` in the config to select it automatically.
-
+Configure a named context in `~/.config/livefire/config.json` with your installation's `publisher`, `gateway`, and `assetDid`, then pass `--context <name>` (or set `defaultContext` to select it automatically).
 
 ```sh
-livefire login your.handle --context livefire
-livefire whoami --context livefire
+livefire login your.handle --context studio
+livefire whoami --context studio
 livefire check ./build/web
-livefire preview ./build/web --json --context livefire
-livefire publish RELEASE_ID --name "My game" --yes --context livefire
-livefire status GAME_ID --context livefire
+livefire preview ./build/web --json --context studio
+livefire publish RELEASE_ID --name "My game" --yes --context studio
+livefire status GAME_ID --context studio
 ```
 
 The first command opens AT Protocol authorization. For a coding agent or a terminal without an automatic browser launcher, use `login your.handle --no-browser` and open the emitted URL on the machine running the CLI. The callback returns to a temporary loopback listener. The issuer must support AT Protocol's localhost client. PKCE and DPoP stay with the CLI. `logout` clears the CLI session and requests revocation if the issuer supports it.

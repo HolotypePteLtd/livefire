@@ -95,9 +95,7 @@ For games that want persistent player IDs with **zero signup screen**:
      reference PDS; `.invalid` can never resolve, so it can never
      reach a real mailbox).
 - Guest credentials persist per DID — `{did, handle, password,
-  refresh_token}` in `guest_credentials` (SQLite) / Postgres RPC
-  `panel_upsert_guest_credential` (`supabase/migrations/0003`, the
-  refresh token added in `0010`) — so the node can re-issue the guest
+  refresh_token}` in `guest_credentials` (SQLite) — so the node can re-issue the guest
   its own PDS token (`GuestTokenIssuer`, below) and, for the shared
   world, write records into the guest's repo (`createSession` as the
   guest). Both columns hold **AES-256-GCM ciphertext** under the
@@ -107,16 +105,15 @@ For games that want persistent player IDs with **zero signup screen**:
 - `POST /ident/device-account` `{rotationPubJwk, handle?, room?,
   nonce?, assertion?}` — **recovery before mint**.
   The key is looked up by hash
-  (`panel_did_for_recovery_key` / `recovery_keys.pubkey_hash`); a known
+  (`recovery_keys.pubkey_hash`); a known
   key is answered `409 recovery_required` with `did` + `nonce`, and the
   client that signs the nonce (the `/ident/recover` assertion for that
   DID) and retries with `nonce` + `assertion` gets the SAME DID back —
   never a second account. A new key: validates the ES256 public JWK
   (incl. on-curve), creates the account (auto-handle
   `anon-<6>.<handleDomain>`, conflict retries), stores `{did,
-  pubkeyHash, pubkeyJwk, guest, createdAt}` in the platform store —
-  **both persistence modes** (`recovery_keys` in SQLite / Postgres RPC
-  `panel_register_recovery_key`) — and mints a `gs_` guest session;
+  pubkeyHash, pubkeyJwk, guest, createdAt}` in the node's SQLite store
+  (`recovery_keys`) — and mints a `gs_` guest session;
   with `room`, a DID-bearing join token + play URL too (and a `ps_`
   panel session when the DID is an admin).
 - `GET /ident/nonce?did=…` — single-use challenge nonce (per-DID, TTL
@@ -194,7 +191,7 @@ from it.
 ```
 
 - The node creates accounts on your stock AT Protocol PDS via `com.atproto.server.createInviteCode` (Basic auth `admin:<serviceKey>`) + `com.atproto.server.createAccount`.
-- Recovery public keys (`recovery_keys`) and generated guest credentials (`guest_credentials`) persist in both SQLite and Supabase Postgres modes (`supabase/migrations/0002` & `0003`).
+- Recovery public keys (`recovery_keys`) and generated guest credentials (`guest_credentials`) persist in the node's SQLite database.
 - In TypeScript, use `Livefire.deviceAccount.create()` / `Livefire.deviceAccount.recover()` from `livefire-sdk` (includes encrypted IndexedDB keystore).
 
 > **Trust note:** Recovery keys are **app-level**. The Livefire Server Admin holds the PDS-level rotation key and generated guest app password, so v1 guarantees recovery from client session loss — not protection against a malicious Livefire Server Admin.
@@ -210,7 +207,7 @@ hardening:
 - **Encryption at rest.** Every stored password is AES-256-GCM
   ciphertext (`v1.<nonce>.<ciphertext+tag>`), with the guest DID as the
   AEAD additional data — a row swapped between accounts fails to
-  decrypt. The database (SQLite or Supabase Postgres) never holds a
+  decrypt. The SQLite database never holds a
   usable password.
 - **The credential encryption key lives outside the database.**
   `LIVEFIRE_CREDENTIALS_KEY` in the node's environment must be exactly
@@ -269,10 +266,9 @@ DID**. With `ident.linkBlueskyGuests: true`:
   history is permanent, leaving the door open for a later
   record-migration phase.
 
-Storage: `identity_links` in SQLite and Postgres
-(`supabase/migrations/0008`, service-role-only RPCs); active-row
+Storage: `identity_links` in SQLite; active-row
 uniqueness (one active link per bluesky DID, one per guest DID) is
-enforced by partial unique indexes in both stores.
+enforced by partial unique indexes.
 
 ---
 

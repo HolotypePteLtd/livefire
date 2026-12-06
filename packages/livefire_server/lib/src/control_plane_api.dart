@@ -28,8 +28,7 @@ class ControlPlaneApi {
   final RoomSupervisor supervisor;
   final NodeStore store;
 
-  /// Platform data (API keys, scopes, counters): SQLite or the shared
-  /// Supabase Postgres, chosen automatically from the environment.
+  /// Platform data (API keys, counters) backed by SQLite.
   final PlatformStore platform;
   final JoinTokens tokens;
 
@@ -97,10 +96,8 @@ class ControlPlaneApi {
 
   /// Bearer verification: a SHA-256 lookup against the (hash-only)
   /// key store — bootstrap keys seeded from the config and panel-issued
-  /// keys alike, revoked rows excluded. Memory-backed in both
-  /// persistence modes (SQLite: local table; Postgres: in-process
-  /// cache), so the hot path never waits on the network. Returns the
-  /// key's row (for scopes + usage counters) or null.
+  /// keys alike, revoked rows excluded. Returns the key's row (for
+  /// scopes + usage counters) or null.
   StoredApiKey? _authorized(HttpRequest request) {
     final header = request.headers.value(HttpHeaders.authorizationHeader);
     if (header == null || !header.startsWith('Bearer ')) return null;
@@ -126,9 +123,8 @@ class ControlPlaneApi {
         request, 400, 'invalid_request', 'config must be an object',
         field: 'config');
     }
-    // Key scopes (Postgres-issued keys only; unscoped keys and SQLite
-    // keys pass trivially): past maxRooms or outside the template set
-    // is a 403, not a quota 429 — the key is misused, not throttled.
+    // Key scopes (unscoped keys pass trivially): past maxRooms or outside
+    // the template set is a 403, not a quota 429.
     final violation = key.scopeViolationFor(template);
     if (violation != null) {
       return _error(

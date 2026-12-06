@@ -55,7 +55,7 @@ class Context {
             : null);
     if (name == null) {
       throw const FormatException(
-        'Select an installation with --context. Use --context livefire for the official service.',
+        'Select an installation with --context or set defaultContext in config.json.',
       );
     }
     if (!RegExp(
@@ -65,16 +65,10 @@ class Context {
       throw const FormatException('Invalid context name.');
     }
     final selectedConfig = contexts is Json ? contexts[name] : null;
-    if (selectedConfig == null && (admin || name != 'livefire')) {
+    if (selectedConfig == null) {
       throw FormatException('Unknown Livefire context $name.');
     }
-    final connection = selectedConfig == null
-        ? {
-            'gateway': 'https://livefire-game-gateway.nick-fisher.workers.dev',
-            'publisher': 'https://livefire.pages.dev',
-            'assetDid': 'did:plc:lelpmamprruo4rbibxqlofos',
-          }
-        : object(selectedConfig);
+    final connection = object(selectedConfig);
     final origins = <String, Uri>{};
     for (final key in ['gateway', 'publisher', 'node', 'executor', 'pds']) {
       final input = connection[key];

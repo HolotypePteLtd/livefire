@@ -4,7 +4,7 @@
 /// room server + its server-socket connection adapter, the multi-room
 /// listener with its admission gates, the supervisor, relay and
 /// movement (physics) template authorities, the control-plane API and
-/// its Dart client, SQLite/Postgres platform persistence, guest
+/// its Dart client, SQLite platform persistence, guest
 /// identity and credential custody, PDS repo I/O, the shared-world
 /// demo backend and the developer panel.
 ///
@@ -38,7 +38,6 @@ export 'src/node_store.dart';
 export 'src/panel/panel_api.dart';
 export 'src/platform_store.dart';
 export 'src/rooms_listener.dart';
-export 'src/supabase_store.dart';
 export 'src/world/world_api.dart';
 export 'src/movement_authority.dart';
 export 'src/movement_config.dart';

@@ -22,6 +22,9 @@ services:
       dockerfile: Dockerfile
     image: rooms-node:latest
     restart: unless-stopped
+    environment:
+      # Required when guest identity (ident) is enabled in node.json.
+      LIVEFIRE_CREDENTIALS_KEY: ${LIVEFIRE_CREDENTIALS_KEY:-}
     volumes:
       - /opt/livefire/node.json:/etc/rooms/node.json:ro
       - /opt/livefire/oauth-client-jwks.json:/etc/rooms/oauth-client-jwks.json:ro

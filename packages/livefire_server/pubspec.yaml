@@ -2,7 +2,7 @@ name: livefire_server
 description: >-
   The Livefire embedder SDK: native networking (the dedicated room
   server and multi-room listener), room lifecycle and admission, stores
-  (SQLite + Supabase Postgres), guest identity and credential custody,
+  (SQLite), guest identity and credential custody,
   PDS I/O, the world event index, the developer panel, the Dart admin
   client and the relay/physics template definitions. Uses the Livefire
   player and publishing SDKs.

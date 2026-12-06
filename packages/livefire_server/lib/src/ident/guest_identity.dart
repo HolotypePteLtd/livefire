@@ -260,7 +260,7 @@ class GuestIdentityApi {
     this.tokenIssuer,
   });
 
-  /// Recovery-key storage (SQLite or Supabase mode — same surface).
+  /// Recovery-key storage in SQLite.
   final PlatformStore platform;
 
   /// Mints `gs_` sessions and DID-bearing join tokens.

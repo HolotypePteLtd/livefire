@@ -2,9 +2,7 @@ import 'dart:async';
 
 import 'node_store.dart';
 
-/// A panel admin row. In Postgres mode this is `panel_admins` (the
-/// database is the source of truth after the one-time seed); in SQLite
-/// mode it is a read-only view of the `adminDids` config list.
+/// A panel admin row: a read-only view of the `adminDids` config list.
 class StoredPanelAdmin {
   StoredPanelAdmin({
     required this.did,
@@ -61,29 +59,13 @@ class AdminMutationResult {
 }
 
 /// The platform/accounting half of the node's persistence: panel
-/// admins, API keys (hash-only, scoped), usage counters and the audit
-/// log. The room RUNTIME half (rooms, peers, join tokens, profiles)
-/// stays in [NodeStore]/SQLite in both modes.
-///
-/// Two implementations:
-/// - [SqlitePlatformStore] — the default: everything in the node's own
-///   SQLite database, byte-for-byte the pre-Supabase behavior (admins
-///   from config, unscoped keys, no audit log);
-/// - [SupabasePlatformStore] (`supabase_store.dart`) — Postgres over
-///   the shared Supabase stack, selected automatically when
-///   `SUPABASE_URL` + `SUPABASE_SECRET_KEY` are set in the
-///   environment.
-///
-/// The hot path stays synchronous: [verifyApiKey] and [isAdmin] answer
-/// from memory in both modes (the Postgres store keeps a short-TTL
-/// cache — see its docs).
+/// admins, API keys (hash-only), usage counters, and identity/world
+/// state stored in the node's SQLite database alongside [NodeStore].
 abstract class PlatformStore {
-  /// `sqlite` or `postgres` — surfaced by the panel so the UI can show
-  /// which features are available.
+  /// Persistence mode (`sqlite`).
   String get mode;
 
-  /// Whether admins can be promoted/revoked from the panel (Postgres
-  /// mode only; SQLite mode owns the list via `adminDids` in config).
+  /// Whether admins can be promoted/revoked from the panel.
   bool get canManageAdmins;
 
   /// Whether an audit log exists at all.
@@ -264,9 +246,8 @@ abstract class PlatformStore {
   Future<void> close();
 }
 
-/// SQLite mode: exactly the pre-Supabase behavior. Keys delegate to the
-/// node's own hash-only `api_keys` table, admins are the config's
-/// `adminDids` (read-only), there is no audit log and no key scopes.
+/// SQLite-backed platform store. Keys delegate to the node's own
+/// hash-only `api_keys` table, and admins come from `adminDids` in config.
 class SqlitePlatformStore implements PlatformStore {
   SqlitePlatformStore(this._store, {required List<String> adminDids})
       : _adminDids = List.unmodifiable(adminDids);
@@ -294,9 +275,7 @@ class SqlitePlatformStore implements PlatformStore {
     List<String>? templates,
   }) async {
     if (maxRooms != null || templates != null) {
-      throw UnsupportedError(
-          'scoped keys require the Postgres persistence mode '
-          '(set SUPABASE_URL + SUPABASE_SECRET_KEY)');
+      throw UnsupportedError('scoped API keys are not supported in SQLite mode');
     }
     return _store.createApiKey(label: label, createdByDid: createdByDid);
   }
@@ -458,9 +437,7 @@ class SqlitePlatformStore implements PlatformStore {
   }
 }
 
-/// Key-scope enforcement shared by both modes (a null scope = unlimited).
-/// SQLite keys are always unscoped, so this is a no-op there; Postgres
-/// keys carry the scopes from their `panel_api_keys` row.
+/// Key-scope enforcement (a null scope = unlimited).
 extension KeyScopeCheck on StoredApiKey {
   /// The violation of creating a room from [template] with this key, or
   /// null when allowed. Codes are the control-plane error codes:

@@ -8,7 +8,6 @@ import 'package:livefire_server/livefire_server.dart';
 import 'package:test/test.dart';
 
 import 'ident_test.dart' show FakePds;
-import 'supabase_stub.dart';
 
 /// One fixed test operator key for the whole file (custody tests
 /// construct their own ciphers when they need different keys).
@@ -29,30 +28,17 @@ class WorldNode {
 
   static Future<WorldNode> start(
     FakePds pds, {
-    required bool postgres,
     bool flakyIndexOnce = false,
     DateTime Function()? clock,
   }) async {
     final store = NodeStore.open(':memory:');
     final tokens = JoinTokens('world-test-secret!!'.codeUnits);
-    final PlatformStore platform;
-    if (postgres) {
-      final supabase = FakeSupabase('svc-key-1');
-      await supabase.start();
-      platform = await SupabasePlatformStore.connect(
-        supabase.origin,
-        'svc-key-1',
-        bootstrapKeys: const {},
-        seedAdminDids: const [],
-      );
-      addTearDown(supabase.stop);
-    } else {
-      platform = SqlitePlatformStore(store, adminDids: const []);
-    }
-    // SQLite-only failure injection: the platform's index write throws
+    final PlatformStore platform =
+        SqlitePlatformStore(store, adminDids: const []);
+    // SQLite failure injection: the platform's index write throws
     // once (the PDS write has already succeeded by then) — the
     // partial-failure path the operation key reconciles.
-    if (flakyIndexOnce && !postgres) {
+    if (flakyIndexOnce) {
       return _flakyNode(pds, store, platform, tokens);
     }
     final supervisor = RoomSupervisor(factories: [
@@ -282,14 +268,14 @@ Future<void> main() async {
     return (body['did'] as String, body['session'] as String, body);
   }
 
-  for (final mode in ['sqlite', 'postgres']) {
+  for (final mode in ['sqlite']) {
     group('world routes ($mode mode)', () {
       test('atlas upload grants, PDS replacement and peer events', () async {
         final pds = FakePds();
         await pds.start();
         addTearDown(pds.stop);
         var now = DateTime.now().toUtc();
-        final node = await WorldNode.start(pds, postgres: mode == 'postgres', clock: () => now);
+        final node = await WorldNode.start(pds, clock: () => now);
         addTearDown(node.stop);
         final (did, owner, _) = await signIn(node);
         final (_, peer, _) = await signIn(node);
@@ -350,7 +336,7 @@ Future<void> main() async {
         final pds = FakePds();
         await pds.start();
         addTearDown(pds.stop);
-        final node = await WorldNode.start(pds, postgres: mode == 'postgres');
+        final node = await WorldNode.start(pds);
         addTearDown(node.stop);
 
         final (did, session, _) = await signIn(node);
@@ -457,7 +443,7 @@ Future<void> main() async {
         final pds = FakePds();
         await pds.start();
         addTearDown(pds.stop);
-        final node = await WorldNode.start(pds, postgres: mode == 'postgres');
+        final node = await WorldNode.start(pds);
         addTearDown(node.stop);
 
         final (did, session, _) = await signIn(node);
@@ -638,7 +624,7 @@ Future<void> main() async {
         final pds = FakePds();
         await pds.start();
         addTearDown(pds.stop);
-        final node = await WorldNode.start(pds, postgres: mode == 'postgres');
+        final node = await WorldNode.start(pds);
         addTearDown(node.stop);
 
         // ---- modern (default): the fixture answers the reference PDS
@@ -705,7 +691,7 @@ Future<void> main() async {
         final pds = FakePds();
         await pds.start();
         addTearDown(pds.stop);
-        final node = await WorldNode.start(pds, postgres: mode == 'postgres');
+        final node = await WorldNode.start(pds);
         addTearDown(node.stop);
 
         final (did, session, _) = await signIn(node);
@@ -810,7 +796,6 @@ Future<void> main() async {
         addTearDown(pds.stop);
         final node = await WorldNode.start(
           pds,
-          postgres: false,
           flakyIndexOnce: true,
         );
         addTearDown(node.stop);
@@ -887,7 +872,7 @@ Future<void> main() async {
         final pds = FakePds();
         await pds.start();
         addTearDown(pds.stop);
-        final node = await WorldNode.start(pds, postgres: mode == 'postgres');
+        final node = await WorldNode.start(pds);
         addTearDown(node.stop);
 
         final (did, session, _) = await signIn(node);
@@ -1042,7 +1027,7 @@ Future<void> main() async {
         final pds = FakePds();
         await pds.start();
         addTearDown(pds.stop);
-        final node = await WorldNode.start(pds, postgres: mode == 'postgres');
+        final node = await WorldNode.start(pds);
         addTearDown(node.stop);
 
         final (did, session, _) = await signIn(node);

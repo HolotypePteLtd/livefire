@@ -44,13 +44,8 @@ class NodeProcess {
 /// `atproto`, the OAuth client provider and the DID profile service
 /// (`docs/identity.md`). Returns the started listener.
 ///
-/// **Persistence mode (automatic):** room RUNTIME state always lives in
-/// the node's SQLite file. The PLATFORM half — panel admins, API keys,
-/// scopes, counters, audit log — lives in SQLite too, unless
-/// `SUPABASE_URL` + `SUPABASE_SECRET_KEY` are set in the environment:
-/// then it moves to the shared Supabase Postgres (via Kong + the
-/// service key), `adminDids` seeds `panel_admins` once, and the panel
-/// gains admin management, scoped keys and the audit log.
+/// Room runtime state and platform data (API keys, guest credentials,
+/// identity links) are stored in the node's SQLite database.
 Future<NodeProcess> startNode(
   NodeConfig config, {
   PhysicsBackend Function()? physicsBackendFactory,
@@ -68,21 +63,9 @@ Future<NodeProcess> startNode(
   final tokens = JoinTokens(utf8.encode(config.nodeSecret),
       defaultTtl: Duration(seconds: config.joinTokenTtlSeconds));
 
-  // Platform persistence: Postgres when the Supabase env pair is set,
-  // otherwise the node's own SQLite — byte-for-byte the old behavior.
-  final supabase = await SupabasePlatformStore.fromEnvironment(
-    bootstrapKeys: config.apiKeys,
-    seedAdminDids: config.adminDids,
-  );
-  final PlatformStore platform;
-  if (supabase != null) {
-    platform = supabase;
-    stdout.writeln(
-        'rooms-node: platform data in Supabase Postgres (${supabase.seededAdmins ? 'adminDids seeded' : 'admins already in database'}); room runtime stays in SQLite');
-  } else {
-    store.seedApiKeys(config.apiKeys);
-    platform = SqlitePlatformStore(store, adminDids: config.adminDids);
-  }
+  store.seedApiKeys(config.apiKeys);
+  final PlatformStore platform =
+      SqlitePlatformStore(store, adminDids: config.adminDids);
 
   // Guest identity ladder state — declared early because the atproto
   // provider's linking hook closes over `ident` (assigned below, after
