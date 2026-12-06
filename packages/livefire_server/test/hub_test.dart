@@ -110,49 +110,6 @@ class RecordingSink implements FirehoseSink {
 }
 
 void main() {
-  group('DAG-CBOR', () {
-    test('decodes what the SDK encoder writes', () {
-      final cid = CID.createFromBytes(utf8.encode('x'), Multicodec.dagCbor);
-      final value = <String, dynamic>{
-        'text': 'héllo',
-        'uint': 123456789012,
-        'neg': -42,
-        'list': [
-          1,
-          true,
-          null,
-          'a',
-          [2, 3],
-        ],
-        'link': {'/': cid.toString()},
-        'nested': {r'$type': 'x.y.z', 'n': 0},
-      };
-      final decoded = dagCborDecode(dagCborEncode(value));
-      expect(decoded, {
-        'text': 'héllo',
-        'uint': 123456789012,
-        'neg': -42,
-        'list': [
-          1,
-          true,
-          null,
-          'a',
-          [2, 3],
-        ],
-        'link': {'/': cid.toString()},
-        'nested': {r'$type': 'x.y.z', 'n': 0},
-      });
-      expect(
-        () => dagCborDecode(Uint8List.fromList([0x1f, 0x1f, 0xff])),
-        throwsFormatException,
-      );
-      expect(
-        () => dagCborDecode(Uint8List.fromList([0x18])),
-        throwsFormatException,
-      );
-    });
-  });
-
   group('FirehoseConsumer', () {
     test('delivers decoded commits and keeps the cursor', () async {
       final record = listing('Rocket League of Zombies', tags: ['action']);

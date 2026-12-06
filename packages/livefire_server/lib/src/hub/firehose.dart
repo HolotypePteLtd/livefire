@@ -13,7 +13,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'dag_cbor.dart';
+import 'package:atproto_core/atproto_core.dart' as core;
 
 /// One operation in a commit: `create`, `update` or `delete` at
 /// `<collection>/<rkey>`, the record's CID, and the record itself when the
@@ -152,18 +152,18 @@ final class FirehoseConsumer {
     }
   }
 
-  /// Decodes one frame and dispatches its commits.
+  /// Decodes one frame and dispatches its commits using `atproto_core`.
   void _handle(Uint8List frame) {
-    final (header, offset) = decodeAt(frame, 0);
-    if (header is! Map || header['t'] is! String) {
+    final (header, message) = decodeFrame(frame);
+    final type = header['t'];
+    if (type is! String) {
       throw const FormatException('not a firehose frame');
     }
-    final type = header['t'] as String;
     if (type == '!info') {
       log?.call('firehose: info ${header['message'] ?? ''}');
       return;
     }
-    if (type == '-error') {
+    if (type == '-error' || header['op'] == -1) {
       log?.call(
         'firehose: error ${header['error'] ?? ''} ${header['message'] ?? ''}',
       );
@@ -172,8 +172,7 @@ final class FirehoseConsumer {
     // '#' (older repos) and '#commit' carry a repository commit; the
     // '#identity', '#account', … variants do not.
     if (type != '#' && type != '#commit') return;
-    final (message, _) = decodeAt(frame, offset);
-    if (message is! Map) {
+    if (message == null) {
       throw const FormatException('commit frame without a message');
     }
     final seq = message['seq'], repo = message['repo'];
@@ -181,8 +180,8 @@ final class FirehoseConsumer {
       throw const FormatException('commit without seq/repo');
     }
     final blocks = message['blocks'];
-    final decoded = blocks is Uint8List
-        ? decodeBlockArray(blocks)
+    final decoded = blocks is List && blocks.isNotEmpty
+        ? core.decodeCar(Uint8List.fromList(blocks.cast<int>()))
         : const <String, Map<String, dynamic>>{};
     final rawOps = message['ops'];
     final ops = <FirehoseOp>[
@@ -204,13 +203,23 @@ final class FirehoseConsumer {
     unawaited(_dispatch(commit));
   }
 
-  /// A CID as the wire carries it: a string, or a tag-42 link the decoder
-  /// renders as `{r'$link': cid}`.
+  /// A CID as the wire carries it: a string, raw CBOR tag-42 bytes, or a
+  /// normalized `{r'$link': cid}` map.
   static String? _cid(Object? value) => switch (value) {
         String() => value,
+        List<int>() => _decodeCidBytes(value),
+        List() => _decodeCidBytes(value.cast<int>()),
         Map() => (value[r'$link'] ?? value['/']) as String?,
         _ => null,
       };
+
+  static String? _decodeCidBytes(List<int> bytes) {
+    try {
+      return core.CID.fromList(bytes).toString();
+    } catch (_) {
+      return null;
+    }
+  }
 
   static Map<String, dynamic>? _record(
     Map op,
@@ -252,14 +261,28 @@ final class FirehoseConsumer {
 /// Convenience for logs that go to stderr.
 void stderrLog(String message) => stderr.writeln('hub: $message');
 
-/// Decodes a frame for tests and tools: the header map and the message.
+/// Decodes a 2-part CBOR firehose frame using `atproto_core`.
 (Map<String, dynamic>, Map<String, dynamic>?) decodeFrame(Uint8List frame) {
-  final (raw, offset) = decodeAt(frame, 0);
-  final header = Map<String, dynamic>.from(raw as Map);
-  final type = header['t'];
-  if (type != '#' && type != '#commit') return (header, null);
-  final (message, _) = decodeAt(frame, offset);
-  return (header, Map<String, dynamic>.from(message as Map));
+  final framed = Uint8List(frame.length + 1)..[0] = 0x82;
+  framed.setRange(1, framed.length, frame);
+  try {
+    final decoded = core.cbor.decode(framed);
+    if (decoded is List && decoded.length >= 2 && decoded[0] is Map) {
+      final header = Map<String, dynamic>.from(decoded[0] as Map);
+      final type = header['t'];
+      if (type != '#' && type != '#commit') return (header, null);
+      if (decoded[1] is Map) {
+        return (header, Map<String, dynamic>.from(decoded[1] as Map));
+      }
+    }
+  } catch (_) {
+    // Some non-commit frames (e.g. single-map info/noise) have only 1 item.
+    final single = core.cbor.decode(frame);
+    if (single is Map) {
+      return (Map<String, dynamic>.from(single), null);
+    }
+  }
+  throw const FormatException('not a firehose frame');
 }
 
 /// The JSON a commit's record decodes to, for tests.
