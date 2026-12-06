@@ -326,7 +326,7 @@ void main() {
 
     test('a relay room is a few lines of code', () async {
       // Compare with the custom-authority path in
-      // packages/protocol/test/room_test.dart: CounterAuthority is ~40 lines
+      // packages/livefire/test/room_test.dart: CounterAuthority is ~40 lines
       // of game code plus a typed client. Here the whole game is a config
       // literal, one authority construction, and publish calls.
       final authority = RelayAuthority(

@@ -32,11 +32,8 @@ import { createHmac, randomBytes } from 'node:crypto';
 import path from 'node:path';
 import process from 'node:process';
 
-import { Livefire, Openfire } from 'livefire-sdk';
+import { Livefire } from 'livefire-sdk';
 import { admin } from 'livefire-sdk/admin';
-// The deprecated pre-rename alias must stay the same object (review
-// §4 step 6 compatibility window).
-assert.strictEqual(Openfire, Livefire);
 import type { Room, RoomEvent } from 'livefire-sdk';
 import {
   deviceAccount,

@@ -15,10 +15,7 @@
 /// - `livefire_publishing` is standalone and browser-safe;
 /// - `livefire_server` depends on `livefire` and `livefire_publishing`;
 /// - `livefire_node` depends on no Livefire package except
-///   `livefire_server`; the native physics adapter is optional;
-/// - the deprecated shims (`protocol`, `client`, `server_sdk`,
-///   `rooms_node`, `rooms_atproto`) point only
-///   forward at their replacement.
+///   `livefire_server`; the native physics adapter is optional.
 ///
 /// Run from the repo root: `dart tool/check_dependencies.dart`.
 /// Exits non-zero with a report on any violation, so CI and agents can
@@ -32,15 +29,6 @@ const livefirePackages = {
   'livefire_publishing': [],
   'livefire_server': ['livefire', 'livefire_publishing'],
   'physics_react3d': ['livefire_server'],
-};
-
-/// Shim directory → the Livefire package it may depend on.
-const shims = {
-  'protocol': 'livefire',
-  'client': 'livefire',
-  'server_sdk': 'livefire_server',
-  'node': 'livefire_node',
-  'atproto_identity': 'livefire',
 };
 
 const applications = {
@@ -74,7 +62,9 @@ void main() {
     final deps = _dependencies(pubspec.path);
     if (entry.key != 'packages/physics_react3d' &&
         deps.contains('reactphysics3d_dart')) {
-      problems.add('${entry.key} depends on the optional native physics engine');
+      problems.add(
+        '${entry.key} depends on the optional native physics engine',
+      );
     }
     final allowed = entry.value.toSet();
     final missing = allowed.difference(deps.toSet());
@@ -144,26 +134,6 @@ void main() {
           '${file.path} imports a platform library in the shared publishing SDK',
         );
       }
-    }
-  }
-
-  for (final entry in shims.entries) {
-    final pubspec = File('packages/${entry.key}/pubspec.yaml');
-    if (!pubspec.existsSync()) {
-      problems.add('shim packages/${entry.key} is missing');
-      continue;
-    }
-    final deps = _dependencies(pubspec.path);
-    final expected = [entry.value];
-    final extra = deps
-        .where(livefireNames.contains)
-        .where((d) => !expected.contains(d))
-        .toList();
-    if (extra.isNotEmpty) {
-      problems.add(
-        'shim ${entry.key} depends on $extra; '
-        'it must point only at ${expected.single}',
-      );
     }
   }
 

@@ -4,8 +4,6 @@
 
 Livefire is a transport-agnostic room engine with a fixed-step authoritative simulation loop, baseline/delta state replication, automatic reconnects, built-in chat and moderation, and optional AT Protocol (Bluesky) identity. Speak it from **Dart**, **TypeScript**, or **any language** over the open JSON/binary WebSocket protocol. **Publish your game; players own their data:** a published game is a record in the developer's own repository, players' progress and results are records in theirs, and the hub (`/hub/`) lists what the network holds with live player counts.
 
-> **Package naming note:** The product is **Livefire** (renamed from Openfire; the TS SDK keeps a deprecated `Openfire` alias). The Dart packages were restructured into **`livefire`** (player SDK), **`livefire_server`** (embedder SDK) and **`livefire_node`** (runnable Livefire Node). The old names (`protocol`, `client`, `server_sdk`, `rooms_atproto`, `rooms_node`) remain as deprecated re-export shims until the announced breaking retirement, so existing imports keep compiling while they are re-pointed.
-
 ---
 
 ## How it fits together
@@ -173,7 +171,6 @@ Runnable apps live in `apps/`. Reusable Dart libraries live in `packages/`.
 | [`packages/livefire_server`](packages/livefire_server) | **Embedder SDK** — dedicated server (`RoomServer`), multi-room `RoomSupervisor`, `RoomsListener`, `/v1` HTTP API, `/panel`, `/ident`, AT Protocol provider, `RelayAuthority`, `MovementTemplateAuthority`, SQLite & Supabase stores, guest credential custody (encryption at rest + rotation), identity linking, the games hub (firehose consumer, directory index, `/hub/`). `MatchEventPublisher` behind `package:livefire_server/match_events.dart`. |
 | [`apps/livefire_node`](apps/livefire_node) | **Livefire Node** with room management, identity, and WebSockets. |
 | [`packages/physics_react3d`](packages/physics_react3d) | Optional native ReactPhysics3D backend for embedded Dart servers. |
-| `packages/{protocol,client,server_sdk,node,atproto_identity}` | Deprecated one-line re-export shims for the packages above. |
 | [`sdk/typescript`](sdk/typescript) | Dart-built npm SDK (`livefire-sdk`) with generated TypeScript declarations. |
 | [`docs/`](docs) | Protocol, HTTP API, room templates, and identity specifications. |
 | [`apps/site/`](apps/site) | Public game directory and documentation. |

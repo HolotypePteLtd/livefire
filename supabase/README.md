@@ -59,12 +59,12 @@ What is covered where:
   create/verify/revoke, `panel_consume_room` scope enforcement and
   counters, `panel_consume_token`, seed-once semantics, promote/revoke
   guards (`self`, `last_admin`, `not_found`), audit inserts/listing.
-- `packages/server_sdk/test/supabase_store_test.dart` — the store's
+- `packages/livefire_server/test/supabase_store_test.dart` — the store's
   HTTP layer against a PostgREST stub: request shape (path, `apikey` +
   `Authorization` service-key headers, argument names), cache behavior
   (verify without RPCs, TTL refresh, post-write refresh),
   never-block counter writes, guard-code mapping.
-- `packages/server_sdk/test/panel_pg_test.dart` — the panel + control
+- `packages/livefire_server/test/panel_pg_test.dart` — the panel + control
   plane end-to-end in Postgres mode (over the stub): admin management,
   scoped keys enforced at `/v1` (`403 key_room_limit`,
   `403 key_template_not_allowed`), audit rows on every mutation, and

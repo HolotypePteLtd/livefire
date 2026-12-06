@@ -13,7 +13,7 @@ import 'package:pointycastle/export.dart';
 ///
 /// The private JWK file (`{"kty":"EC","crv":"P-256","x":…,"y":…,"d":…}`) is
 /// supplied by configuration — never committed. Generate one with
-/// `dart run tool/gen_client_jwks.dart <path>` in `packages/node`.
+/// `dart run tool/gen_client_jwks.dart <path>` in `apps/livefire_node`.
 final class NodeClientKeys {
   NodeClientKeys._(this._d, this.x, this.y, this.kid);
 

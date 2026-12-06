@@ -136,9 +136,8 @@ For games that want persistent player IDs with **zero signup screen**:
   A refusal of the last available tier is logged and the response still
   carries the `gs_` session — the client keeps its records locally until
   the next successful re-issue.
-- Client surface: `sdk/typescript/src/identity.ts` —
-  `Livefire.deviceAccount.create/recover` (deprecated `Openfire`
-  alias), the encrypted keystore (IndexedDB, passphrase-optional), and
+- Client surface: `livefire-sdk` —
+  `Livefire.deviceAccount.create/recover`, the encrypted keystore (IndexedDB, passphrase-optional), and
   challenge signing. In Dart, `package:livefire/livefire.dart` ships
   the same flow as `Livefire.identity.ensureGuest()` /
   `recover()` / `playUrl(roomKey)` / `proof()` with pluggable keystore
@@ -196,7 +195,7 @@ from it.
 
 - The node creates accounts on your stock AT Protocol PDS via `com.atproto.server.createInviteCode` (Basic auth `admin:<serviceKey>`) + `com.atproto.server.createAccount`.
 - Recovery public keys (`recovery_keys`) and generated guest credentials (`guest_credentials`) persist in both SQLite and Supabase Postgres modes (`supabase/migrations/0002` & `0003`).
-- In TypeScript, use `Livefire.deviceAccount.create()` / `Livefire.deviceAccount.recover()` from `sdk/typescript/src/identity.ts` (includes encrypted IndexedDB keystore).
+- In TypeScript, use `Livefire.deviceAccount.create()` / `Livefire.deviceAccount.recover()` from `livefire-sdk` (includes encrypted IndexedDB keystore).
 
 > **Trust note:** Recovery keys are **app-level**. The Livefire Server Admin holds the PDS-level rotation key and generated guest app password, so v1 guarantees recovery from client session loss — not protection against a malicious Livefire Server Admin.
 
@@ -284,5 +283,3 @@ enforced by partial unique indexes in both stores.
 | `packages/livefire` (atproto entry) | Client-side desktop loopback OAuth (`AtprotoAccountManager`) and `NodeAuthClient` (no `dart:io` in `NodeAuthClient`); the player barrel adds the guest identity facade (`LivefireIdentity`). |
 | `packages/livefire_server` | Server-side `AtprotoAuthProvider`, `NodeAtprotoResolver`, `ConfidentialClient`, `ProfileService`, `GuestIdentityApi` with credential custody, identity links, and `MatchEventPublisher` (behind `package:livefire_server/match_events.dart`). |
 | `packages/livefire` (engine + player barrels) | Zero AT Protocol dependencies — identity flows purely as an opaque adapter-verified string and optional roster profile map. |
-
-The old names (`atproto_identity`/`rooms_atproto`, `server_sdk`, `protocol`, `client`) are deprecated re-export shims for these.

@@ -39,9 +39,6 @@ class _Module {
 
   LivefireApiRef get Livefire => _livefire;
 
-  /// @deprecated Use Livefire.
-  LivefireApiRef get Openfire => _livefire;
-
   RoomFactoryRef get Room => _room;
   DeviceAccountApiRef get deviceAccount => _accounts;
 

@@ -66,7 +66,7 @@ its `sources` map); the script keeps it honest.
 | `/docs/panel/` | new: the developer panel (`/panel`) — Bluesky sign-in, adminDids, key lifecycle |
 | `/docs/self-hosting/` | `docker-compose.yml`, `deploy/Caddyfile`, `deploy/node.example.json`, plus the full deployment in `deploy/self-host/` |
 | `/llms.txt`, `/llms-full.txt` | generated at build time |
-| `/spec/rooms-protocol.json` | curated from `packages/protocol` sources, cross-checked at build time |
+| `/spec/rooms-protocol.json` | curated from `packages/livefire` sources, cross-checked at build time |
 | `/spec/room-authority.md` | curated from `room_authority.dart` + `room_hub.dart` call sites |
 
 Pages that mirror repository documents embed them with Astro markdown

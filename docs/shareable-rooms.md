@@ -13,7 +13,7 @@ re-read against the real prior art: small / medium / large, each with a
 reason.
 
 The product name is Livefire (renamed from Openfire); the Dart packages are
-`livefire`, `livefire_server` and `livefire_node` (see the README note).
+`livefire`, `livefire_server` and `livefire_node`.
 
 ## 0. What this doc stands on
 

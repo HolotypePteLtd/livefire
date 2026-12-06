@@ -20,7 +20,7 @@ Start a room and connect two scripted players using the SDK and Dart.
 
 ```sh
 git clone https://github.com/HolotypePteLtd/livefire
-cd livefire_sdk/examples/counter
+cd livefire/examples/counter
 dart pub get
 dart run
 ```
@@ -50,12 +50,10 @@ clone it next to your game and add path dependencies to your
 
 ```yaml
 dependencies:
-  protocol:
-    path: ../rooms_sdk/packages/protocol
-  client:
-    path: ../rooms_sdk/packages/client
-  server_sdk:
-    path: ../rooms_sdk/packages/server_sdk
+  livefire:
+    path: ../livefire/packages/livefire
+  livefire_server:
+    path: ../livefire/packages/livefire_server
 ```
 
 Run `dart pub get` and look for `Got dependencies!`.
@@ -112,7 +110,7 @@ class CounterAuthority implements RoomAuthority {
 server players connect to:
 
 ```dart
-import 'package:server_sdk/server_sdk.dart';
+import 'package:livefire_server/livefire_server.dart';
 
 final server = RoomServer(CounterAuthority(),
     protocolVersion: 1, simulationHz: 60, snapshotHz: 15, roomKey: 'demo-room');
@@ -124,7 +122,7 @@ print('room at ${server.localUri}');   // ws://127.0.0.1:8790/play/demo-room
 base class handles joining, reconnects, chat and state:
 
 ```dart
-import 'package:client/client.dart';
+import 'package:livefire/livefire.dart';
 
 class Player extends RoomClient<RoomSnapshot> {
   Player(Uri uri, String name)
