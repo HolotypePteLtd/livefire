@@ -96,7 +96,7 @@ final _pinned = RegExp(r'^at/([0-9a-f]{32})/(.*)$');
 final _hex32 = RegExp(r'^[0-9a-f]{32}$');
 final _hex64 = RegExp(r'^[0-9a-f]{64}$');
 final _action = RegExp(
-  r'^at://([^/]+)/(sg\.com\.holotype\.game\.action)/([a-zA-Z0-9._~:-]{1,120})$',
+  r'^at://([^/]+)/(dev\.livefire\.game\.action)/([a-zA-Z0-9._~:-]{1,120})$',
 );
 final _rosterKey = RegExp(r'^[a-zA-Z0-9_-]{1,80}$');
 final _html = RegExp(r'\.html?$', caseSensitive: false);
@@ -415,7 +415,7 @@ class Gateway {
                       final roster = await _record(
                         ownerPds,
                         did,
-                        'sg.com.holotype.game.participants',
+                        'dev.livefire.game.participants',
                         match,
                       );
                       final value = _object(roster?['value']);

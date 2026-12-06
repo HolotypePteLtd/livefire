@@ -135,7 +135,7 @@ A public match has a stable referee DID. Declare a creation operation with just 
 
 A game that already uses Livefire device accounts can discover the configured node at `livefire.guestIdentityOrigin` and call `await livefire.connectGuest(session)` with its own short-lived node guest session. The gateway verifies the session with that node and returns `{did}`. The player panel reflects the connected identity. Switching away from a different signed-in account requires signing out in that panel. Keep the device key and repository access token within the identity implementation.
 
-The action author writes one `sg.com.holotype.game.action` record using their own repository authorization. Request explicit permission for a public write. The required fields are `scope`, `release`, `kind`, `operation`, `requestId` and `payload`. Payload is a UTF-8 JSON string. Creation may include a game-defined `resource` key for an exclusive shared resource. Transitions supply the 64-character match key and the previous match record CID. Submit the strong reference returned by the PDS.
+The action author writes one `dev.livefire.game.action` record using their own repository authorization. Request explicit permission for a public write. The required fields are `scope`, `release`, `kind`, `operation`, `requestId` and `payload`. Payload is a UTF-8 JSON string. Creation may include a game-defined `resource` key for an exclusive shared resource. Transitions supply the 64-character match key and the previous match record CID. Submit the strong reference returned by the PDS.
 
 ```js
 const receipt = await livefire.createMatch({uri: created.uri, cid: created.cid});

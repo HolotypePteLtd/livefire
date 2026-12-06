@@ -34,7 +34,7 @@ that names the publisher DID. The gateway verifies the set CID, publisher,
 relative paths and blob digests. External clients can use the same upload API.
 
 1. Compute a raw SHA-256 CID for each asset. Sort the file plan with the publisher's `assetPlan` helper. Its `assetPlanKey` hashes the UTF-8 JSON array containing the owner DID and sorted path, CID and size entries.
-2. Generate a private random 32-byte token encoded as lowercase hex. Write an `sg.com.holotype.game.assetGrant` record with a fresh TID, `tokenHash` (hex SHA-256 of the token string), `planKey` and an ISO `expiresAt` one hour in the future.
+2. Generate a private random 32-byte token encoded as lowercase hex. Write an `dev.livefire.game.assetGrant` record with a fresh TID, `tokenHash` (hex SHA-256 of the token string), `planKey` and an ISO `expiresAt` one hour in the future.
 3. Send `POST /api/asset-uploads` with `Authorization: Bearer <token>` and JSON `{did,rkey,files}`. Livefire verifies the public grant at the DID’s PDS and returns `{missing:[cid,...]}`. Delete the proof record with its previous CID. Use the same bearer token for the remaining calls.
 4. Send each missing file as bytes to `PUT /api/asset-uploads/{cid}`, then `POST /api/asset-uploads/complete` to receive `{uri,cid}`. Both calls can be retried. Store this strong reference in the publisher's build record, preview and publish the catalog record normally. The repository OAuth session is used only with the publisher's own PDS.
 5. The gateway serves a verified file inventory at `/b/{publisher}/{buildKey}/release.json` beside the preview. The ZIP export downloads through the same integrity checks as the player.

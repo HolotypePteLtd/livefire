@@ -25,7 +25,7 @@ bool approvedCollection(Object? value) =>
     ![
       'com.atproto.',
       'app.bsky.',
-      'sg.com.holotype.game.',
+      'dev.livefire.game.',
     ].any(value.startsWith);
 
 class Authorities {

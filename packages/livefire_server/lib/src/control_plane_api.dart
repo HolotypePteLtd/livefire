@@ -142,7 +142,7 @@ class ControlPlaneApi {
         422,
         'invalid_game',
         'game must be the catalog record URI of a published game '
-        '(at://<did>/sg.com.holotype.game.catalog/<tid>)',
+        '(at://<did>/dev.livefire.game.catalog/<tid>)',
         field: 'game',
       );
     }

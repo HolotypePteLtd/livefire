@@ -9,7 +9,7 @@ it.** The network is the catalog.
   Developer (no account needed)                     Player            Anyone
   ──────────────────────────────                    ──────            ──────
   LivefireIdentity ─► device identity on the PDS
-  HubPublisher.publish() ─► blobs + record ──► at://<did>/sg.com.holotype.game.catalog/<tid>
+  HubPublisher.publish() ─► blobs + record ──► at://<did>/dev.livefire.game.catalog/<tid>
                                                    │ firehose
                                                    ▼
                                        Livefire node ─► directory index (its own store)
@@ -28,10 +28,10 @@ For the browser publishing flow and hosted services, see the [game publishing de
 
 ## Records
 
-Two Lexicons under the `sg.com.holotype` namespace used by the SDK
+Two Lexicons under the `dev.livefire` namespace used by the SDK
 (`packages/livefire_publishing/lexicons/`).
 
-### `sg.com.holotype.game.catalog` — a game
+### `dev.livefire.game.catalog` — a game
 
 One record per game, key a TID, in the **developer's** repository.
 
@@ -53,7 +53,7 @@ Updating the record **re-publishes in place** (same key, `putRecord` against
 the previous CID); deleting it **unpublishes** the game (the index keeps a
 tombstone). A record that does not fit the lexicon is never indexed.
 
-### `sg.com.holotype.game.activity` — what happened
+### `dev.livefire.game.activity` — what happened
 
 One cross-game envelope, published by the game's **service account** (its
 referee) in that account's repository: `game` (a strong ref to the catalog
@@ -98,7 +98,7 @@ catalog it mirrors. Writes never come here.
 ### "N playing now"
 
 Games tag rooms with their catalog record at creation:
-`POST /v1/rooms {template, config, game: "at://<did>/sg.com.holotype.game.catalog/<tid>"}`
+`POST /v1/rooms {template, config, game: "at://<did>/dev.livefire.game.catalog/<tid>"}`
 (anything but a catalog AT URI is a 422 `invalid_game`). The directory sums
 connected sessions over the live rooms carrying each `game` — no extra
 bookkeeping, honest by construction (a room with nobody connected counts 0).
@@ -151,7 +151,7 @@ final published = await HubPublisher().publish(
     updatedAt: DateTime.now(),
   ),
 );
-// at://<me.did>/sg.com.holotype.game.catalog/<tid> — in the developer's repo
+// at://<me.did>/dev.livefire.game.catalog/<tid> — in the developer's repo
 ```
 
 `apps/publisher` is this as a static page (`window.hub` behind

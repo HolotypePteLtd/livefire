@@ -5,7 +5,7 @@ import 'common.dart';
 import 'runtime_state.dart';
 import 'wasm_host.dart';
 
-const _prefix = 'sg.com.holotype.game.';
+const _prefix = 'dev.livefire.game.';
 const _match = '${_prefix}match';
 const _receipt = '${_prefix}receipt';
 final _matchKey = RegExp(r'^[a-f0-9]{64}$');

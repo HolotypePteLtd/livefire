@@ -69,7 +69,7 @@ void main() {
       };
       expect(
         manifestKey(record, defaultAssetDid),
-        '7225048e25d17723f49d1c8977eaf7c1',
+        '4961d10380126c2644269e88e321d28a',
       );
     },
   );

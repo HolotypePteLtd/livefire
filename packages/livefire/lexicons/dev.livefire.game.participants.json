@@ -1,6 +1,6 @@
 {
   "lexicon": 1,
-  "id": "sg.com.holotype.game.participants",
+  "id": "dev.livefire.game.participants",
   "defs": {
     "main": {
       "type": "record",

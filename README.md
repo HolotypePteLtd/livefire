@@ -137,7 +137,7 @@ await alice.close();
 ## Games hub
 
 Publish a game with one SDK call and it is listed on every node that watches
-the firehose — as a record in **your** repository (`sg.com.holotype.game.
+the firehose — as a record in **your** repository (`dev.livefire.game.
 catalog`), not in Livefire:
 
 ```dart
@@ -153,7 +153,7 @@ await HubPublisher().publish(
 Tag the rooms a game opens with its catalog record (`POST /v1/rooms` with
 `game: "at://…"`) and the hub shows **N playing now**; publish results in
 the
-cross-game `sg.com.holotype.game.activity` envelope and they join one feed.
+cross-game `dev.livefire.game.activity` envelope and they join one feed.
 `GET /v1/games` is the directory, `GET /v1/activity` the feed, `/hub/` the
 page; `"hub": {}` in `node.json` turns it on. Spec: [docs/games_hub.md](docs/games_hub.md).
 

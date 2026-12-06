@@ -9,13 +9,13 @@ import 'release_wasm.dart';
 
 typedef Json = Map<String, dynamic>;
 
-const buildCollection = 'sg.com.holotype.game.build';
-const assetCollection = 'sg.com.holotype.game.assetSet';
-const grantCollection = 'sg.com.holotype.game.assetGrant';
+const buildCollection = 'dev.livefire.game.build';
+const assetCollection = 'dev.livefire.game.assetSet';
+const grantCollection = 'dev.livefire.game.assetGrant';
 const publisherOAuthScope =
-    'atproto repo:sg.com.holotype.game.catalog '
-    'repo:sg.com.holotype.game.build?action=create blob:*/* '
-    'repo:sg.com.holotype.game.assetGrant?action=create&action=delete';
+    'atproto repo:dev.livefire.game.catalog '
+    'repo:dev.livefire.game.build?action=create blob:*/* '
+    'repo:dev.livefire.game.assetGrant?action=create&action=delete';
 const defaultAssetDid = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 const defaultGateway = 'https://games.example.com';
 const maxFile = 16 * 1024 * 1024;
@@ -47,7 +47,7 @@ final _nsid = RegExp(
   r'^(?:[a-z][a-z0-9-]{0,61}\.){2,}[A-Za-z][A-Za-z0-9]{0,62}$',
 );
 final _restricted = RegExp(
-  r'^(com\.atproto|app\.bsky|sg\.com\.holotype\.game)\.',
+  r'^(com\.atproto|app\.bsky|dev\.livefire\.game)\.',
 );
 final _method = RegExp(r'^[a-z][a-zA-Z0-9_]{0,47}$');
 bool _reservedOperation(String name) => switch (name) {

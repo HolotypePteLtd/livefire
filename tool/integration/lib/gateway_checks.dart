@@ -14,8 +14,8 @@ const _alice = 'did:web:alice.example.com';
 const _bob = 'did:web:bob.example.com';
 const _scope = 'g/$_publisher/one';
 const _tid = 'al5sejmco4lf3';
-const _collection = 'sg.com.holotype.game.build';
-const _catalog = 'sg.com.holotype.game.catalog';
+const _collection = 'dev.livefire.game.build';
+const _catalog = 'dev.livefire.game.catalog';
 const _releaseCid =
     'bafyreic3rhyxb4pi5blapt37o4s5iefcyoqpe7g6qiulbzdmrvt5rumzua';
 
@@ -551,7 +551,7 @@ Future<void> _delivery(JSObject runtime, JSObject rules) async {
     },
   };
   const ref = {
-    'uri': 'at://$_alice/sg.com.holotype.game.action/one',
+    'uri': 'at://$_alice/dev.livefire.game.action/one',
     'cid': 'a',
   };
   var author = _alice;

@@ -16,7 +16,7 @@ const _scope = 'g/did:web:studio.example.com/example';
 const _actor = 'did:web:player.example.com';
 final _release = 'bafyrei${'a' * 52}';
 final _build = {
-  'uri': 'at://did:web:studio.example.com/sg.com.holotype.game.build/a',
+  'uri': 'at://did:web:studio.example.com/dev.livefire.game.build/a',
   'cid': _release,
 };
 final _binary =
@@ -368,7 +368,7 @@ void main() {
         'moduleCid': _release,
         'build': _build,
         'action': {
-          'uri': 'at://$_actor/sg.com.holotype.game.action/$id',
+          'uri': 'at://$_actor/dev.livefire.game.action/$id',
           'cid': _release,
           'value': {
             'kind': kind,
@@ -388,7 +388,7 @@ void main() {
       final receiptValue = object(receipt['value']);
       final match = string(receiptValue['match']).split('/').last;
       final prior = await repository.record(
-        'sg.com.holotype.game.match',
+        'dev.livefire.game.match',
         match,
       );
       final previous = string(prior!['cid']);

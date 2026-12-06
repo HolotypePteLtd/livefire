@@ -28,7 +28,7 @@ String hubPageHtml(String? docsUrl) =>
     <div class="publish-copy">
       <h2>List your game</h2>
       <p>A published game is a record in <em>your</em> repository
-        (<code>sg.com.holotype.game.catalog</code>), not in Livefire. The hub
+        (<code>dev.livefire.game.catalog</code>), not in Livefire. The hub
         indexes the network; deleting the record delists the game; rooms you
         tag with it are counted live. One call from the SDK:</p>
       <pre><code>await HubPublisher().publish(me, GameListing(

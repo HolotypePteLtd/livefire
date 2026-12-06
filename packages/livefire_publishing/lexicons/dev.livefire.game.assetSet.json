@@ -1,6 +1,6 @@
 {
   "lexicon": 1,
-  "id": "sg.com.holotype.game.assetSet",
+  "id": "dev.livefire.game.assetSet",
   "defs": {
     "main": {
       "type": "record",
@@ -21,7 +21,7 @@
             "maxLength": 256,
             "items": {
               "type": "ref",
-              "ref": "sg.com.holotype.game.build#file"
+              "ref": "dev.livefire.game.build#file"
             }
           }
         }

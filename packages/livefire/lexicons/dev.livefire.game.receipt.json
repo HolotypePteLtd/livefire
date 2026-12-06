@@ -1,6 +1,6 @@
 {
   "lexicon": 1,
-  "id": "sg.com.holotype.game.receipt",
+  "id": "dev.livefire.game.receipt",
   "defs": {
     "main": {
       "type": "record",

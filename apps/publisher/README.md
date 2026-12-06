@@ -20,9 +20,9 @@ See the [publishing design](../../docs/game_publishing.md) for the public entry 
 | Call | What it does |
 | --- | --- |
 | `window.hub.useRepository(did, origin, fetch)` | Bind publishing requests to the active account and its browser fetch adapter. |
-| `window.hub.publish({name, tagline, playUrl, tags, icon: {base64, mimeType}, rkey?, expectedCid?})` | `HubPublisher.publish`: the icon uploaded as a blob to the developer's own repo, then the `sg.com.holotype.game.catalog` record written there — created, or swapped in place at `rkey` |
+| `window.hub.publish({name, tagline, playUrl, tags, icon: {base64, mimeType}, rkey?, expectedCid?})` | `HubPublisher.publish`: the icon uploaded as a blob to the developer's own repo, then the `dev.livefire.game.catalog` record written there — created, or swapped in place at `rkey` |
 | `window.hub.unpublish({rkey})` | Deletes the record (the hub tombstones it) |
-| `window.hub.publishActivity({gameUri, gameCid, kind, title, …})` | A `sg.com.holotype.game.activity` envelope for the feed |
+| `window.hub.publishActivity({gameUri, gameCid, kind, title, …})` | A `dev.livefire.game.activity` envelope for the feed |
 | `window.hub.list({tag?, cursor?})` | Read games indexed by the node. |
 | `window.hub.listPublished({cursor?})` | Read the signed-in publisher’s catalog records directly from their repository. |
 

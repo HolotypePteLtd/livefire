@@ -315,7 +315,7 @@ Future<void> main() async {
         final a = jsonDecode(first.body), b = jsonDecode(second.body);
         expect(b['recordUri'], a['recordUri']);
         expect(b['cid'], isNot(a['cid']));
-        final record = pds.records.singleWhere((r) => r.collection == 'com.holotype.world.plotAtlas');
+        final record = pds.records.singleWhere((r) => r.collection == 'dev.livefire.world.plotAtlas');
         expect(record.did, did);
         expect(record.rkey, 'plot-2_2');
         expect(record.record['image'], {
@@ -356,7 +356,7 @@ Future<void> main() async {
         expect(claim['status'], 201, reason: jsonEncode(claim));
         final claimBody = claim['body'] as Map<String, dynamic>;
         expect(claimBody['recordUri'],
-            startsWith('at://$did/com.holotype.world.plot/'));
+            startsWith('at://$did/dev.livefire.world.plot/'));
         expect(claimBody['seq'], greaterThan(0));
 
         // The plot record was committed to the player's repo, integers
@@ -364,7 +364,7 @@ Future<void> main() async {
         expect(pds.records, hasLength(1));
         final record = pds.records.single;
         expect(record.did, did);
-        expect(record.collection, 'com.holotype.world.plot');
+        expect(record.collection, 'dev.livefire.world.plot');
         expect(record.record['plotI'], 2);
         expect(record.record['plotJ'], 2);
         expect(record.record['did'], did);
@@ -391,7 +391,7 @@ Future<void> main() async {
         expect(pds.blobs.single.did, did);
         expect(pds.blobs.single.bytes, meshBytes);
         final objectRecord = pds.records.last;
-        expect(objectRecord.collection, 'com.holotype.world.object');
+        expect(objectRecord.collection, 'dev.livefire.world.object');
         expect(objectRecord.record['blobCid'], objectBody['blobCid']);
         expect(objectRecord.record[r'$type'], objectRecord.collection);
         expect(objectRecord.record['mesh'], {

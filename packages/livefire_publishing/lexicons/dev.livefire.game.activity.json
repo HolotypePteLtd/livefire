@@ -1,6 +1,6 @@
 {
   "lexicon": 1,
-  "id": "sg.com.holotype.game.activity",
+  "id": "dev.livefire.game.activity",
   "defs": {
     "main": {
       "type": "record",
@@ -18,7 +18,7 @@
           "game": {
             "type": "ref",
             "ref": "com.atproto.repo.strongRef",
-            "description": "The catalog record this activity belongs to (at://<developer>/sg.com.holotype.game.catalog/<tid> and its CID)."
+            "description": "The catalog record this activity belongs to (at://<developer>/dev.livefire.game.catalog/<tid> and its CID)."
           },
           "kind": {
             "type": "string",

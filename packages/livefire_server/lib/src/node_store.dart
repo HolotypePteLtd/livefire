@@ -25,7 +25,7 @@ class StoredRoom {
   final String roomId;
 
   /// The game this room is a match of, when the developer tagged it at
-  /// creation: `at://<did>/sg.com.holotype.game.catalog/<tid>` — what the
+  /// creation: `at://<did>/dev.livefire.game.catalog/<tid>` — what the
   /// hub directory counts "playing now" by.
   final String? game;
 

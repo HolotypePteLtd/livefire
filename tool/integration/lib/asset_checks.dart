@@ -293,7 +293,7 @@ Future<void> _selfHost(AssetFixture f) async {
     matches(await (await host.fetch(pinned)).textBody(), 'at/$key/files/');
     final matchKey = 'e' * 64;
     final matchUri =
-        'at://did:web:ref.example/sg.com.holotype.game.match/$matchKey';
+        'at://did:web:ref.example/dev.livefire.game.match/$matchKey';
     final value = {
       'match': matchUri,
       'sequence': 0,
@@ -301,7 +301,7 @@ Future<void> _selfHost(AssetFixture f) async {
       'checkpoint': '{"frame":7}',
     };
     final receipt = {
-      'uri': 'at://did:web:ref.example/sg.com.holotype.game.receipt/a',
+      'uri': 'at://did:web:ref.example/dev.livefire.game.receipt/a',
       'cid': release['cid'],
       'value': value,
     };

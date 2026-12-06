@@ -8,7 +8,7 @@ import 'harness.dart';
 const _origin = 'https://livefire.pages.dev';
 const _studio = 'did:web:studio.example.com';
 const _pds = 'https://repo.example.com';
-const _catalog = 'sg.com.holotype.game.catalog';
+const _catalog = 'dev.livefire.game.catalog';
 const _key = 'al5sejmco4lf3';
 final _cid = 'bafyrei${'a' * 52}';
 

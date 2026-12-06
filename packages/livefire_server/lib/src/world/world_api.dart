@@ -244,7 +244,7 @@ class WorldApi {
     final record = await repoWriter.createRecord(
       session.accessJwt,
       did: session.did,
-      collection: 'com.holotype.world.plot',
+      collection: 'dev.livefire.world.plot',
       rkey: operationId,
       record: {
         'plotI': plotI,
@@ -417,10 +417,10 @@ class WorldApi {
     final record = await repoWriter.createRecord(
       session.accessJwt,
       did: session.did,
-      collection: 'com.holotype.world.object',
+      collection: 'dev.livefire.world.object',
       rkey: operationId,
       record: {
-        r'$type': 'com.holotype.world.object',
+        r'$type': 'dev.livefire.world.object',
         // The typed reference makes the uploaded mesh a permanent, public
         // repo blob. Keep blobCid for existing event and record readers.
         'mesh': {

@@ -3,7 +3,7 @@
 class WorldAtlas {
   static const maxBytes = 1024 * 1024;
   static const maxSize = 1024;
-  static const collection = 'com.holotype.world.plotAtlas';
+  static const collection = 'dev.livefire.world.plotAtlas';
   static String recordKey(int i, int j) => 'plot-${i}_$j';
 
   static Map<String, List<double>> regions(Object? value) {

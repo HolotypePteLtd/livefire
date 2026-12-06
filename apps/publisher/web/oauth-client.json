@@ -3,7 +3,7 @@
   "client_uri": "https://publish.example.com/publish/",
   "client_name": "Livefire Publisher",
   "application_type": "web",
-  "scope": "atproto repo:sg.com.holotype.game.catalog repo:sg.com.holotype.game.build?action=create blob:*/* repo:sg.com.holotype.game.assetGrant?action=create&action=delete",
+  "scope": "atproto repo:dev.livefire.game.catalog repo:dev.livefire.game.build?action=create blob:*/* repo:dev.livefire.game.assetGrant?action=create&action=delete",
   "redirect_uris": [
     "https://publish.example.com/publish/"
   ],

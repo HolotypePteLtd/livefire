@@ -82,21 +82,21 @@ Upload and preview the folder. The hosted player offers a copyable instruction f
 
 ## Records
 
-A hosted build uses `sg.com.holotype.game.build` to associate code paths with blobs. Its optional `assets` strong reference pins a `sg.com.holotype.game.assetSet` record in the Livefire asset account. That record maps the other relative paths to blobs there. The catalog record points to the published revision. Updating the listing keeps the same play link. Developers using the SDK can also publish a URL for a game hosted elsewhere.
+A hosted build uses `dev.livefire.game.build` to associate code paths with blobs. Its optional `assets` strong reference pins a `dev.livefire.game.assetSet` record in the Livefire asset account. That record maps the other relative paths to blobs there. The catalog record points to the published revision. Updating the listing keeps the same play link. Developers using the SDK can also publish a URL for a game hosted elsewhere.
 
 ### Upload assets through the publishing API
 
 A command-line publisher can use the same API as the browser. Send requests to the publisher origin, such as `https://livefire.pages.dev` for the official hosted service. Keep the developer’s repository credentials on their PDS connection. The asset API uses a separate one-hour token.
 
 1. List each static file as an object with the keys `path`, `cid` and `size`, in that order. Use a relative path, a lowercase base32 CIDv1 for the raw bytes (SHA-256), and the byte length. Sort the array by path in ascending ASCII order. Compute `planKey` as the lowercase hex SHA-256 of the UTF-8 bytes of `JSON.stringify([publisherDid, files])`.
-2. Generate 32 random bytes and encode them as a lowercase hex token. In the developer’s repository, create an `sg.com.holotype.game.assetGrant` record at a fresh TID. Include `$type`, `planKey`, `tokenHash` (lowercase hex SHA-256 of the UTF-8 token string) and `expiresAt` (an ISO timestamp one hour ahead). Keep the original token private.
+2. Generate 32 random bytes and encode them as a lowercase hex token. In the developer’s repository, create an `dev.livefire.game.assetGrant` record at a fresh TID. Include `$type`, `planKey`, `tokenHash` (lowercase hex SHA-256 of the UTF-8 token string) and `expiresAt` (an ISO timestamp one hour ahead). Keep the original token private.
 3. Send `POST /api/asset-uploads` with JSON `{did, rkey, files}`. Use `Authorization: Bearer <token>` for this and both subsequent calls. The response lists the missing CIDs in `missing`. Once the session opens, delete the grant from the developer’s repository using its returned CID as `swapRecord`.
 4. Send the raw bytes for each missing CID to `PUT /api/asset-uploads/{cid}`. Then send `POST /api/asset-uploads/complete` with an empty body. The response contains the asset set’s `{uri, cid}`. Both operations can be retried.
 5. Upload the browser code to the developer’s PDS. Put the asset set reference in the build record’s `assets` field. Use the publisher’s `manifestKey` helper to compute the build record key. Preview the build, then create or update the catalog record with a strong reference to that build. A code-only game can skip the asset API.
 
 The Livefire CLI and browser publisher use the same Dart publishing SDK to prepare a release. [Publishing SDK](https://github.com/HolotypePteLtd/livefire/tree/master/packages/livefire_publishing)
 
-### `sg.com.holotype.game.catalog` — a game
+### `dev.livefire.game.catalog` — a game
 
 One record per game, key a TID, in the **developer's** repository.
 
@@ -120,7 +120,7 @@ tombstone). A record that does not fit the lexicon is never indexed.
 
 ### What happened — the activity envelope
 
-`sg.com.holotype.game.activity` is one cross-game envelope, published by the
+`dev.livefire.game.activity` is one cross-game envelope, published by the
 game's **service account** (its referee) in that account's repository: `game`
 (a strong ref to the catalog record), `kind` (the game's own verb: `result`,
 `achievement`, `season`…), `title`, optional `detail`, `players` (DIDs),
@@ -159,7 +159,7 @@ directory is public, like the catalog it mirrors. **Writes never come here.**
 ### "N playing now"
 
 Games tag rooms with their catalog record at creation:
-`POST /v1/rooms {template, config, game: "at://<did>/sg.com.holotype.game.catalog/<tid>"}`
+`POST /v1/rooms {template, config, game: "at://<did>/dev.livefire.game.catalog/<tid>"}`
 (anything but a catalog AT URI is a 422 `invalid_game`). The directory sums
 connected sessions over the live rooms carrying each `game` — no extra
 bookkeeping, honest by construction.

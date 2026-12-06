@@ -227,7 +227,7 @@ final class HubPublisher {
     String key,
     Map<String, dynamic> manifest,
   ) async {
-    const collection = 'sg.com.holotype.game.build';
+    const collection = 'dev.livefire.game.build';
     if (!RegExp(r'^[0-9a-f]{32}$').hasMatch(key) ||
         manifest[r'$type'] != collection ||
         utf8.encode(jsonEncode(manifest)).length > 80 * 1024) {

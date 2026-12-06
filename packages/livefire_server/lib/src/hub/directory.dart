@@ -2,11 +2,11 @@
 /// records it has seen on the firehose, and the one activity feed.
 ///
 /// Nothing here is the catalog — the records are, in the developers'
-/// repositories. The index mirrors each `sg.com.holotype.game.catalog`
+/// repositories. The index mirrors each `dev.livefire.game.catalog`
 /// record (so the hub page can list games without resolving every DID),
 /// keeps a tombstone when a record is deleted (the game disappears from
 /// listings; a re-publish at the same key revives it in place), and turns
-/// catalog changes, `sg.com.holotype.game.activity` envelopes into one chronological activity list.
+/// catalog changes, `dev.livefire.game.activity` envelopes into one chronological activity list.
 library;
 
 import 'dart:convert';
@@ -19,9 +19,9 @@ import 'firehose.dart';
 
 export 'firehose.dart' show FirehoseCommit, FirehoseSink;
 
-/// `at://<did>/sg.com.holotype.game.catalog/<tid>`.
+/// `at://<did>/dev.livefire.game.catalog/<tid>`.
 final catalogUriPattern = RegExp(
-  r'^at://did:[a-z]+:[A-Za-z0-9.%:_-]+/sg\.com\.holotype\.game\.catalog/'
+  r'^at://did:[a-z]+:[A-Za-z0-9.%:_-]+/dev\.livefire\.game\.catalog/'
   r'[234567abcdefghijklmnopqrstuvwxyz]{13}$',
 );
 

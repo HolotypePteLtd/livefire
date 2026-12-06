@@ -33,7 +33,7 @@ class SupervisorRoom {
   final String template;
 
   /// The catalog record of the game this room belongs to, when the
-  /// developer tagged it at creation (`at://…/sg.com.holotype.game.catalog/…`).
+  /// developer tagged it at creation (`at://…/dev.livefire.game.catalog/…`).
   final String? game;
 
   /// The hub, its authority and the pinned config.

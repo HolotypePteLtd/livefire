@@ -1,6 +1,6 @@
 /// The games hub's record model (lexicons/ in this package).
 ///
-/// A published game is a `sg.com.holotype.game.catalog` record in the
+/// A published game is a `dev.livefire.game.catalog` record in the
 /// DEVELOPER'S OWN repository: name, tagline, where it is played, cover art
 /// and screenshots as blobs, tags, the player range, when it last changed.
 /// Livefire indexes these records into a directory; it never owns them —
@@ -12,10 +12,10 @@ import 'dart:convert';
 import 'dart:math';
 
 /// The catalog record: one per game, key a TID, in the developer's repo.
-const catalogCollection = 'sg.com.holotype.game.catalog';
+const catalogCollection = 'dev.livefire.game.catalog';
 
 /// One thing that happened in a game, in a shape every game shares.
-const activityCollection = 'sg.com.holotype.game.activity';
+const activityCollection = 'dev.livefire.game.activity';
 
 /// Image types a catalog blob may carry (the lexicon's `accept`).
 const catalogImageTypes = {'image/png', 'image/webp', 'image/jpeg'};
@@ -160,7 +160,7 @@ final class GameListing {
           rawBuild['uri'] is! String ||
           rawBuild['cid'] is! String ||
           !RegExp(
-            r'^at://did:[^/]+/sg\.com\.holotype\.game\.build/[a-f0-9]{32}$',
+            r'^at://did:[^/]+/dev\.livefire\.game\.build/[a-f0-9]{32}$',
           ).hasMatch(rawBuild['uri'] as String) ||
           !RegExp(
             r'^bafyrei[a-z2-7]{52}$',
@@ -286,7 +286,7 @@ final class ActivityEvent {
   });
 
   /// The catalog record this belongs to:
-  /// `at://<developer did>/sg.com.holotype.game.catalog/<tid>`.
+  /// `at://<developer did>/dev.livefire.game.catalog/<tid>`.
   final String gameUri;
   final String gameCid;
   final String kind, title, detail;

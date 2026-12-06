@@ -11,7 +11,7 @@ import 'public_repository.dart';
 
 typedef AssetToken = Future<String> Function(HostEnv, bool);
 
-const _anchor = 'sg.com.holotype.game.assetBlob';
+const _anchor = 'dev.livefire.game.assetBlob';
 final _bearer = RegExp(r'^Bearer ([0-9a-f]{64})$');
 
 int get _now => DateTime.now().millisecondsSinceEpoch ~/ 1000;
